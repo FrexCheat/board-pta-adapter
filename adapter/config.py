@@ -1,7 +1,11 @@
+from datetime import datetime
 from pathlib import Path
 
+import pendulum
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+CONTEST_TIMEZONE = pendulum.timezone("Asia/Shanghai")
 
 
 class PTAConfig(BaseModel):
@@ -19,10 +23,11 @@ class GPLTConfig(BaseModel):
 
 class XCPCIOContestConfig(BaseModel):
     contest_name: str
-    start_time: int
-    end_time: int
-    penalty: int
-    frozen_time: int
+    # Written by hand as `YYYY-MM-DD HH:mm:ss`; a time without an offset is Asia/Shanghai time.
+    start_time: datetime
+    end_time: datetime
+    penalty: int  # seconds
+    frozen_time: int  # seconds
     problem_id: list[str]
     balloon_color: list[dict]
     options: dict
@@ -31,6 +36,41 @@ class XCPCIOContestConfig(BaseModel):
     status_time_display: dict
     group: dict
     medal: dict
+
+    @field_validator("start_time", "end_time", mode="before")
+    @classmethod
+    def _reject_timestamps(cls, value):
+        if isinstance(value, (int, float)):
+            raise ValueError("write the time as 'YYYY-MM-DD HH:mm:ss', not as a timestamp")  # noqa: TRY004
+        return value
+
+    @field_validator("start_time", "end_time")
+    @classmethod
+    def _localize(cls, value: datetime) -> datetime:
+        return value if value.tzinfo is not None else value.replace(tzinfo=CONTEST_TIMEZONE)
+
+    @model_validator(mode="after")
+    def _problem_lists_match(self):
+        if len(self.problem_id) != len(self.balloon_color):
+            raise ValueError(
+                f"problem_id lists {len(self.problem_id)} problems but balloon_color lists {len(self.balloon_color)}"
+            )
+        return self
+
+    @property
+    def start_ms(self) -> int:
+        return round(self.start_time.timestamp() * 1000)
+
+    @property
+    def end_ms(self) -> int:
+        return round(self.end_time.timestamp() * 1000)
+
+    def board_config(self) -> dict:
+        """The payload of the board's config.json, whose contest times are millisecond timestamps."""
+        payload = self.model_dump()
+        payload["start_time"] = self.start_ms
+        payload["end_time"] = self.end_ms
+        return payload
 
 
 class XCPCIOConfig(BaseModel):

@@ -1,0 +1,140 @@
+from adapter.xcpcio.judging import JUDGEMENT_ID_BY_STATUS, JUDGEMENT_TYPES, LANGUAGE_IDS
+from adapter.xcpcio.models import Organization, Submission, Team
+from adapter.xcpcio.snapshot import ContestSnapshot
+from adapter.xcpcio.timefmt import calc_ms_time_diff, format_ms_to_time
+
+Event = dict
+
+
+def build_event_feed(
+    snapshot: ContestSnapshot,
+    organizations: list[Organization],
+    teams: list[Team],
+    submissions: list[Submission],
+) -> list[Event]:
+    """The ordered CDP event feed. Raises ValueError for a submission whose status or language the CDP lacks."""
+    events: list[Event] = []
+
+    def emit(event_type: str, data: dict, event_id: str | int | None = None) -> None:
+        event: Event = {"type": event_type, "data": data, "token": f"t{len(events)}"}
+        if event_id is not None:
+            event["id"] = event_id
+        events.append(event)
+
+    emit(
+        "state",
+        {
+            "started": format_ms_to_time(snapshot.start_ms),
+            "ended": format_ms_to_time(snapshot.end_ms),
+            "frozen": format_ms_to_time(snapshot.freeze_ms),
+            "thawed": None,
+            "finalized": format_ms_to_time(snapshot.end_ms + 120 * 1000),
+            "end_of_updates": format_ms_to_time(snapshot.end_ms + 150 * 1000),
+        },
+    )
+    emit(
+        "contest",
+        {
+            "id": snapshot.contest_id,
+            "name": snapshot.name,
+            "formal_name": snapshot.name,
+            "start_time": format_ms_to_time(snapshot.start_ms),
+            "duration": calc_ms_time_diff(snapshot.start_ms, snapshot.end_ms),
+            "scoreboard_type": "pass-fail",
+            "scoreboard_freeze_duration": calc_ms_time_diff(0, snapshot.freeze_duration_ms),
+            "penalty_time": int(snapshot.penalty_seconds / 60),
+        },
+        snapshot.contest_id,
+    )
+
+    for judgement_id, name in JUDGEMENT_TYPES.items():
+        emit(
+            "judgement-types",
+            {
+                "id": judgement_id,
+                "name": name,
+                "penalty": judgement_id not in {"AC", "CE"},
+                "solved": judgement_id == "AC",
+            },
+            judgement_id,
+        )
+
+    for language_id in LANGUAGE_IDS:
+        emit("languages", {"id": language_id, "name": language_id, "entry_point_required": False}, language_id)
+
+    for problem in snapshot.problems.values():
+        emit(
+            "problems",
+            {
+                "id": problem.id,
+                "name": problem.name,
+                "label": problem.label,
+                "ordinal": problem.ordinal,
+                "rgb": problem.color,
+            },
+            problem.id,
+        )
+
+    for group_id, name in snapshot.groups.items():
+        emit("groups", {"id": group_id, "name": name}, group_id)
+
+    for organization in organizations:
+        emit(
+            "organizations",
+            {"id": organization.id, "name": organization.name, "formal_name": organization.name},
+            organization.id,
+        )
+
+    for team in teams:
+        emit(
+            "teams",
+            {
+                "id": team.id,
+                "label": team.id,
+                "name": team.name,
+                "display_name": team.name,
+                "organization_id": team.organization_id,
+                "group_ids": team.group,
+            },
+            team.id,
+        )
+
+    for submission in submissions:
+        if submission.language not in LANGUAGE_IDS:
+            raise ValueError(f"Unknown language {submission.language} for submission {submission.id}!")
+        if submission.status not in JUDGEMENT_ID_BY_STATUS:
+            raise ValueError(f"Unknown status {submission.status} for submission {submission.id}!")
+
+        submitted_at = format_ms_to_time(snapshot.start_ms + submission.timestamp)
+        contest_time = calc_ms_time_diff(0, submission.timestamp)
+        emit(
+            "submissions",
+            {
+                "id": submission.id,
+                "team_id": submission.team_id,
+                "problem_id": submission.problem_id,
+                "language_id": submission.language,
+                "time": submitted_at,
+                "contest_time": contest_time,
+            },
+            submission.id,
+        )
+
+        judgement_id = JUDGEMENT_ID_BY_STATUS[submission.status]
+        if judgement_id is None:  # not judged yet
+            continue
+        emit(
+            "judgements",
+            {
+                "id": f"j-{submission.id}",
+                "submission_id": submission.id,
+                "judgement_type_id": judgement_id,
+                "start_time": submitted_at,
+                "start_contest_time": contest_time,
+                "end_time": submitted_at,
+                "end_contest_time": contest_time,
+            },
+            f"j-{submission.id}",
+        )
+
+    return events

@@ -56,9 +56,9 @@ xcpcio/cli.py ─► xcpcio/adapter.py ─┴─► pta/client.py ◄── pint
 - `config.py` — Pydantic config models (`Config`) and the YAML loader `load_config`
 - `jsonio.py` — `write_json` shared by both CLIs
 - `pta/` — `client.py` (`PTAClient`, `PTAClientError`), `models.py` (API responses)
-- `roster/` — Excel input: `read_gplt_roster`, `read_xcpcio_roster`, `RosterError` (cell normalization lives in `cells.py`)
+- `roster/` — Excel input: `read_gplt_roster`, `read_xcpcio_roster`, `RosterError`
 - `gplt/` — `cli.py` (entry points, own `_build_runtime()`), `adapter.py` (`GPLTAdapter`), `models.py` (output schemas)
-- `xcpcio/` — `cli.py` (entry points incl. `cdp`, own `_build_runtime()`), `adapter.py` (`XCPCIOAdapter`), `models.py`, `timefmt.py` (CDP time formatting)
+- `xcpcio/` — `cli.py` (entry points, own `_build_runtime()`; `cdp` only writes files), `adapter.py` (`XCPCIOAdapter`), `snapshot.py` (`ContestSnapshot`: clock and problems, built once per run), `cdp.py` (`build_event_feed`), `judging.py` (PTA status/compiler tables), `models.py`, `timefmt.py`
 
 **Error handling:**
 - One-shot commands (`generate`, `cdp`): no try/except — failures crash with a natural traceback
@@ -66,16 +66,11 @@ xcpcio/cli.py ─► xcpcio/adapter.py ─┴─► pta/client.py ◄── pint
 
 **Data conventions:**
 - Organization IDs are the first 8 chars of the MD5 hash of the school name
-- Contest times are milliseconds; relative timestamps calculated from contest start
+- XCPCIO `start_time`/`end_time` in config.yaml are written as `YYYY-MM-DD HH:mm:ss` (Asia/Shanghai unless an offset is given); outputs use millisecond timestamps. config.yaml is the contest's only clock — PTA's own start/end are not used
 - Frozen scoreboard: submissions after freeze time are marked "FROZEN"; the unfrozen variant omits this
 - Team group classification is driven by `xcpcio.official_schools` in config
-- PTA language/status codes are mapped to XCPCIO equivalents (e.g., `GXX` → `CPP`, `WRONG_ANSWER` → `WA`)
-- PTA serializes scores as floats (`290.0`); common-rankings' `problemScoreByProblemSetProblemId` maps problem IDs to plain numbers and lists only problems the user submitted to
-- GPLT ranks are positional across pages; PTA's own `rank` field restarts tie groups at page boundaries and is not used
-- Problems without a custom PTA label get PTA's display label `<type ordinal>-<problem pool index>` (e.g. `7-1`)
-- Submission pagination (`before` = last submission ID) stops when PTA reports `hasBefore: false`
-- A roster is the Excel sheet of teams or students; `adapter.roster` owns both sheet schemas (columns are read by position, header text is not checked) and hands the adapters typed rows, never DataFrames
-- Every roster cell is trimmed once: blank cells are `None`, whole-number floats lose their `.0` (`12.0` → `12`); entirely blank rows are skipped
-- A row missing a required cell fails the whole read with one `RosterError` listing every bad row as `sheet '<name>' row <N>: <column> is required` (N is the row Excel shows; the header is row 1)
+- PTA language/status codes are mapped to XCPCIO equivalents (e.g., `GXX` → `CPP`, `WRONG_ANSWER` → `WA`); in the CDP, submissions not judged yet get a `submissions` event but no `judgements` event
+- GPLT ranks are positional across pages; PTA's own `rank` field is not used
+- Roster columns are read by position (header text is not checked); a row missing a required cell fails the read, listing every bad row
 - A team's XCPCIO `location` is `<room>-<seat>` only when both cells are filled; otherwise the field is omitted
-- `PTAClient` does no I/O on construction; `verify()` probes PTA, and every command except `xcpcio-gen` calls it on start-up (`xcpcio-gen` runs offline)
+- Every command except `xcpcio-gen` (offline) probes PTA on start-up

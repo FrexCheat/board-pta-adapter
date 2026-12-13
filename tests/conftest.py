@@ -39,6 +39,9 @@ def _query_key(query) -> frozenset[tuple[str, str]]:
 def config() -> Config:
     config = load_config(ROOT / "config.template.yaml")
     config.pta.problem_set_id = PROBLEM_SET_ID
+    # The recorded XCPCIO problem set has two problems; the template lists twelve.
+    config.xcpcio.config.problem_id = config.xcpcio.config.problem_id[:2]
+    config.xcpcio.config.balloon_color = config.xcpcio.config.balloon_color[:2]
     return config
 
 

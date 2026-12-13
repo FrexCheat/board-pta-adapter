@@ -1,0 +1,38 @@
+{
+  "labels": [
+    {
+      "id": "1100000000000000001",
+      "label": "L1-1",
+      "score": 5,
+      "problemPoolIndex": 1,
+      "problemPoolCompositionCount": 1,
+      "title": "你好，天梯赛",
+      "type": "PROGRAMMING",
+      "indexInProblemPool": 1,
+      "hideFromExaminee": false
+    },
+    {
+      "id": "1100000000000000002",
+      "label": "",
+      "score": 25,
+      "problemPoolIndex": 2,
+      "problemPoolCompositionCount": 1,
+      "title": "字符统计",
+      "type": "PROGRAMMING",
+      "indexInProblemPool": 1,
+      "hideFromExaminee": false
+    },
+    {
+      "id": "1100000000000000003",
+      "label": "",
+      "score": 30,
+      "problemPoolIndex": 3,
+      "problemPoolCompositionCount": 1,
+      "title": "朋友圈",
+      "type": "PROGRAMMING",
+      "indexInProblemPool": 1,
+      "hideFromExaminee": false
+    }
+  ],
+  "problemTypes": []
+}

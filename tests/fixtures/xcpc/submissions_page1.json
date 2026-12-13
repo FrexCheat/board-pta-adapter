@@ -1,0 +1,51 @@
+{
+  "submissions": [
+    {
+      "id": "1500000000000000001",
+      "userId": "1200000000000000001",
+      "problemType": "PROGRAMMING",
+      "problemSetProblemId": "1100000000000000001",
+      "submitAt": "2026-04-06T02:01:28Z",
+      "status": "COMPILE_ERROR",
+      "score": 0.0,
+      "compiler": "GCC",
+      "time": 0.0,
+      "memory": 0,
+      "previewSubmission": false,
+      "judgeAt": "2026-04-06T02:01:29Z"
+    }
+  ],
+  "hasAfter": true,
+  "hasBefore": false,
+  "total": 0,
+  "problemSetProblemById": {
+    "1100000000000000001": {
+      "id": "1100000000000000001",
+      "label": "A",
+      "score": 81,
+      "problemPoolIndex": 1,
+      "problemPoolCompositionCount": 0,
+      "title": "",
+      "type": "PROGRAMMING",
+      "indexInProblemPool": 1,
+      "hideFromExaminee": false
+    }
+  },
+  "examMemberByUserId": {
+    "1200000000000000001": {
+      "userGroupId": "0",
+      "examId": "0",
+      "userId": "1200000000000000001",
+      "studentUserId": "1300000000000000001"
+    }
+  },
+  "showDetailBySubmissionId": {
+    "1500000000000000001": true
+  },
+  "userById": {
+    "1200000000000000001": { "id": "1200000000000000001", "nickname": "队伍甲-某某大学" }
+  },
+  "studentUserById": {
+    "1300000000000000001": { "studentNumber": "team001", "name": "队伍甲-某某大学", "id": "1300000000000000001" }
+  }
+}

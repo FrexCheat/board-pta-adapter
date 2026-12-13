@@ -161,7 +161,7 @@ def cdp() -> None:
             {
                 "id": problem.problemPoolIndex - 1,
                 "name": problem.title,
-                "label": problem.label,
+                "label": problem.display_label,
                 "ordinal": problem.problemPoolIndex,
                 "rgb": config.xcpcio.config.balloon_color[problem.problemPoolIndex - 1],
             },

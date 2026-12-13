@@ -21,13 +21,16 @@ uv run xcpcio-cdp          # Generate Contest Data Package (NDJSON event feed)
 
 **Linting:**
 ```bash
-uv run ruff check src/     # Lint
-uv run ruff format src/    # Format
+uv run ruff check src/ tests/     # Lint
+uv run ruff format src/ tests/    # Format
 ```
 
 Line length is 120 characters (configured in pyproject.toml).
 
-There are no tests in this project.
+**Tests:**
+```bash
+uv run pytest              # Offline: PTA responses are anonymized recordings under tests/fixtures/
+```
 
 ## Configuration
 
@@ -70,3 +73,7 @@ excel templates ──┐   │
 - Frozen scoreboard: submissions after freeze time are marked "FROZEN"; the unfrozen variant omits this
 - Team group classification is driven by `xcpcio.official_schools` in config
 - PTA language/status codes are mapped to XCPCIO equivalents (e.g., `GXX` → `CPP`, `WRONG_ANSWER` → `WA`)
+- PTA serializes scores as floats (`290.0`); common-rankings' `problemScoreByProblemSetProblemId` maps problem IDs to plain numbers and lists only problems the user submitted to
+- GPLT ranks are positional across pages; PTA's own `rank` field restarts tie groups at page boundaries and is not used
+- Problems without a custom PTA label get PTA's display label `<type ordinal>-<problem pool index>` (e.g. `7-1`)
+- Submission pagination (`before` = last submission ID) stops when PTA reports `hasBefore: false`

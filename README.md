@@ -32,6 +32,11 @@ uv run xcpcio-cdp          # Generate Contest Data Package (NDJSON event feed)
 
 **Linting:**
 ```bash
-uv run ruff check src/     # Lint
-uv run ruff format src/    # Format
+uv run ruff check src/ tests/     # Lint
+uv run ruff format src/ tests/    # Format
+```
+
+**Tests:**
+```bash
+uv run pytest              # Offline: PTA responses are anonymized recordings under tests/fixtures/
 ```

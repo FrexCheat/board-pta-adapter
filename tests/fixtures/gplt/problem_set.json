@@ -1,0 +1,22 @@
+{
+  "problemSet": {
+    "id": "1000000000000000000",
+    "name": "新生程序设计班级天梯赛——热身赛",
+    "description": "",
+    "type": "EXERCISE",
+    "timeType": "FIXED_TIME",
+    "problemSetConfig": {
+      "compilers": ["GCC", "GXX", "PYTHON3", "JAVAC"],
+      "scoringRule": "NORMAL",
+      "hideScoreboard": false,
+      "problemTypeOrder": []
+    },
+    "startAt": "2026-12-13T06:05:00Z",
+    "endAt": "2026-12-13T09:00:00Z",
+    "duration": 10500,
+    "feature": "NONE",
+    "archived": false
+  },
+  "favorites": [],
+  "collaboratorPermission": "OPERATE"
+}

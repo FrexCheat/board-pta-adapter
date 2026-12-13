@@ -1,0 +1,23 @@
+{
+  "problemSet": {
+    "id": "1000000000000000000",
+    "name": "程序设计大赛暨高校邀请赛",
+    "description": "",
+    "type": "EXERCISE",
+    "timeType": "FIXED_TIME",
+    "problemSetConfig": {
+      "compilers": ["GCC", "GXX", "CLANGXX", "PYPY3", "JAVAC"],
+      "scoringRule": "ACMICPC",
+      "hideScoreboard": true,
+      "hidingTime": 240,
+      "problemTypeOrder": []
+    },
+    "startAt": "2026-04-06T02:00:00Z",
+    "endAt": "2026-04-06T07:00:00Z",
+    "duration": 18000,
+    "feature": "ICPC",
+    "archived": false
+  },
+  "favorites": [],
+  "collaboratorPermission": "OPERATE"
+}

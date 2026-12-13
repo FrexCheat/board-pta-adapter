@@ -4,9 +4,12 @@ import numpy as np
 from pydantic import TypeAdapter
 
 from adapter.models.config import Config
-from adapter.models.gplt import Contest, Ranking, Student, Team
+from adapter.models.gplt import Contest, Problem, Ranking, Student, Team
 from adapter.pta_client import PTAClient
 from adapter.utils import SheetReader
+
+# PTA serves at most 100 common-rankings entries per page, whatever `limit` asks for.
+RANKINGS_PAGE_LIMIT = 100
 
 
 class GPLTAdapter:
@@ -21,12 +24,11 @@ class GPLTAdapter:
     def get_contest(self) -> Contest:
         problem_set = self.pta_client.fetch_problem_set()
         problem_types = self.pta_client.fetch_problem_types()
-        problem_list = problem_types.labels
         return Contest(
             title=problem_set.problemSet.name,
             standard_1=self.config.gplt.standard_1,
             standard_2=self.config.gplt.standard_2,
-            problems=[{"id": p.id, "label": p.label, "score": p.score} for p in problem_list],
+            problems=[Problem(id=p.id, label=p.display_label, score=p.score) for p in problem_types.labels],
         )
 
     def get_students(self) -> list[Student]:
@@ -54,19 +56,19 @@ class GPLTAdapter:
 
     def get_rankings(self) -> list[Ranking]:
         rankings: list[Ranking] = []
-        first_page = self.pta_client.fetch_common_rankings(0, 100)
-        total_count = first_page.total
-        page_count = total_count // 100 + (1 if total_count % 100 else 0)
-
-        for page in range(page_count):
-            common_rankings = first_page if page == 0 else self.pta_client.fetch_common_rankings(page, 100)
-            for idx, item in enumerate(common_rankings.commonRankings):
+        page = 0
+        while True:
+            common_rankings = self.pta_client.fetch_common_rankings(page, RANKINGS_PAGE_LIMIT)
+            for item in common_rankings.commonRankings:
                 ranking = Ranking(
                     id=common_rankings.studentUserById[item.user.studentUserId].studentNumber,
-                    rank=idx + page * 100 + 1,
+                    # Positional rank: PTA's own `rank` restarts tie groups at page starts (…, 199, 200, 190, …).
+                    rank=len(rankings) + 1,
                     score=item.totalScore,
-                    problems_score={k: v.score for k, v in item.problemScoreByProblemSetProblemId.items()},
+                    problems_score=item.problemScoreByProblemSetProblemId,
                 )
                 rankings.append(ranking)
+            page += 1
+            if page * RANKINGS_PAGE_LIMIT >= common_rankings.total:
+                return rankings
             time.sleep(1)
-        return rankings

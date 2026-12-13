@@ -126,46 +126,33 @@ class XCPCIOAdapter:
 
         contest_info = self.pta_client.fetch_problem_set()
         problem_info = self.pta_client.fetch_problem_types()
-        submissions_info = self.pta_client.fetch_submissions(before=None, limit=200)
 
         start_time = pendulum.parse(contest_info.problemSet.startAt)
         end_time = pendulum.parse(contest_info.problemSet.endAt)
         frozen_time = end_time.subtract(seconds=self.config.xcpcio.config.frozen_time)
         problem_mapping = {problem.id: problem.problemPoolIndex - 1 for problem in problem_info.labels}
 
-        while submissions_info.submissions:
+        before = None
+        while True:
+            submissions_info = self.pta_client.fetch_submissions(before=before, limit=200)
             exam_member_by_user_id = submissions_info.examMemberByUserId
             student_user_by_id = submissions_info.studentUserById
             for submission in submissions_info.submissions:
                 submit_at = pendulum.parse(submission.submitAt)
-                timestamp = int((submit_at - start_time).total_seconds() * 1000)
-                status = self.get_status(submission.status)
-                team_id = student_user_by_id[exam_member_by_user_id[submission.userId].studentUserId].studentNumber
-                problem_id = problem_mapping[submission.problemSetProblemId]
-                language = self.get_languages(submission.compiler)
-
+                unfrozen = Submission(
+                    id=submission.id,
+                    team_id=student_user_by_id[exam_member_by_user_id[submission.userId].studentUserId].studentNumber,
+                    problem_id=problem_mapping[submission.problemSetProblemId],
+                    timestamp=int((submit_at - start_time).total_seconds() * 1000),
+                    status=self.get_status(submission.status),
+                    language=self.get_languages(submission.compiler),
+                )
+                submissions_unfrozen.append(unfrozen)
                 submissions.append(
-                    Submission(
-                        id=submission.id,
-                        team_id=team_id,
-                        problem_id=problem_id,
-                        timestamp=timestamp,
-                        status="FROZEN" if submit_at > frozen_time else status,
-                        language=language,
-                    )
-                )
-                submissions_unfrozen.append(
-                    Submission(
-                        id=submission.id,
-                        team_id=team_id,
-                        problem_id=problem_id,
-                        timestamp=timestamp,
-                        status=status,
-                        language=language,
-                    )
+                    unfrozen.model_copy(update={"status": "FROZEN"}) if submit_at > frozen_time else unfrozen
                 )
 
+            if not submissions_info.hasBefore:
+                return submissions, submissions_unfrozen
+            before = submissions_info.submissions[-1].id
             time.sleep(1)
-            submissions_info = self.pta_client.fetch_submissions(before=submissions_info.submissions[-1].id, limit=200)
-
-        return submissions, submissions_unfrozen

@@ -1,0 +1,56 @@
+{
+  "total": 4,
+  "userById": {
+    "1200000000000000003": { "id": "1200000000000000003", "nickname": "选手丙" },
+    "1200000000000000004": { "id": "1200000000000000004", "nickname": "选手丁" }
+  },
+  "studentUserById": {
+    "1300000000000000003": { "studentNumber": "542600000003", "name": "选手丙", "id": "1300000000000000003" },
+    "1300000000000000004": { "studentNumber": "542600000004", "name": "选手丁", "id": "1300000000000000004" }
+  },
+  "labels": ["L1-1", "", ""],
+  "commonRankings": [
+    {
+      "rank": 2,
+      "user": {
+        "userGroupId": "0",
+        "examId": "0",
+        "userId": "1200000000000000003",
+        "studentUserId": "1300000000000000003"
+      },
+      "examId": "1400000000000000003",
+      "totalScore": 25.0,
+      "typeScores": { "PROGRAMMING": 25.0 },
+      "startAt": "2026-12-13T06:05:11Z",
+      "problemScoreByProblemSetProblemId": {
+        "1100000000000000002": 25.0
+      }
+    },
+    {
+      "rank": 4,
+      "user": {
+        "userGroupId": "0",
+        "examId": "0",
+        "userId": "1200000000000000004",
+        "studentUserId": "1300000000000000004"
+      },
+      "examId": "1400000000000000004",
+      "totalScore": 0.0,
+      "typeScores": {},
+      "startAt": "2026-12-13T06:07:40Z",
+      "problemScoreByProblemSetProblemId": {}
+    }
+  ],
+  "selfRanking": {
+    "rank": 0,
+    "examId": "0",
+    "totalScore": 0.0,
+    "typeScores": {},
+    "problemScoreByProblemSetProblemId": {}
+  },
+  "labelByProblemSetProblemId": {
+    "1100000000000000001": "L1-1",
+    "1100000000000000002": "",
+    "1100000000000000003": ""
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "labels": [
+    {
+      "id": "1100000000000000001",
+      "label": "A",
+      "score": 81,
+      "problemPoolIndex": 1,
+      "problemPoolCompositionCount": 1,
+      "title": "有人截图了！",
+      "type": "PROGRAMMING",
+      "indexInProblemPool": 1,
+      "hideFromExaminee": false
+    },
+    {
+      "id": "1100000000000000002",
+      "label": "B",
+      "score": 60,
+      "problemPoolIndex": 2,
+      "problemPoolCompositionCount": 1,
+      "title": "签到",
+      "type": "PROGRAMMING",
+      "indexInProblemPool": 1,
+      "hideFromExaminee": false
+    }
+  ],
+  "problemTypes": []
+}

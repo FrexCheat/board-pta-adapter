@@ -1,0 +1,85 @@
+{
+  "submissions": [
+    {
+      "id": "1500000000000000003",
+      "userId": "1200000000000000001",
+      "problemType": "PROGRAMMING",
+      "problemSetProblemId": "1100000000000000002",
+      "submitAt": "2026-04-06T06:59:59Z",
+      "status": "WRONG_ANSWER",
+      "score": 0.0,
+      "compiler": "GXX",
+      "time": 0.002,
+      "memory": 561152,
+      "previewSubmission": false,
+      "judgeAt": "2026-04-06T07:00:03Z"
+    },
+    {
+      "id": "1500000000000000002",
+      "userId": "1200000000000000002",
+      "problemType": "PROGRAMMING",
+      "problemSetProblemId": "1100000000000000001",
+      "submitAt": "2026-04-06T05:00:00Z",
+      "status": "ACCEPTED",
+      "score": 81.0,
+      "compiler": "PYPY3",
+      "time": 0.05,
+      "memory": 1048576,
+      "previewSubmission": false,
+      "judgeAt": "2026-04-06T05:00:01Z"
+    }
+  ],
+  "hasAfter": false,
+  "hasBefore": true,
+  "total": 0,
+  "problemSetProblemById": {
+    "1100000000000000001": {
+      "id": "1100000000000000001",
+      "label": "A",
+      "score": 81,
+      "problemPoolIndex": 1,
+      "problemPoolCompositionCount": 0,
+      "title": "",
+      "type": "PROGRAMMING",
+      "indexInProblemPool": 1,
+      "hideFromExaminee": false
+    },
+    "1100000000000000002": {
+      "id": "1100000000000000002",
+      "label": "B",
+      "score": 60,
+      "problemPoolIndex": 2,
+      "problemPoolCompositionCount": 0,
+      "title": "",
+      "type": "PROGRAMMING",
+      "indexInProblemPool": 1,
+      "hideFromExaminee": false
+    }
+  },
+  "examMemberByUserId": {
+    "1200000000000000001": {
+      "userGroupId": "0",
+      "examId": "0",
+      "userId": "1200000000000000001",
+      "studentUserId": "1300000000000000001"
+    },
+    "1200000000000000002": {
+      "userGroupId": "0",
+      "examId": "0",
+      "userId": "1200000000000000002",
+      "studentUserId": "1300000000000000002"
+    }
+  },
+  "showDetailBySubmissionId": {
+    "1500000000000000003": true,
+    "1500000000000000002": true
+  },
+  "userById": {
+    "1200000000000000001": { "id": "1200000000000000001", "nickname": "队伍甲-某某大学" },
+    "1200000000000000002": { "id": "1200000000000000002", "nickname": "队伍乙-某某学院" }
+  },
+  "studentUserById": {
+    "1300000000000000001": { "studentNumber": "team001", "name": "队伍甲-某某大学", "id": "1300000000000000001" },
+    "1300000000000000002": { "studentNumber": "team002", "name": "队伍乙-某某学院", "id": "1300000000000000002" }
+  }
+}

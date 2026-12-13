@@ -1,11 +1,11 @@
-from adapter.core import gplt
-from adapter.core.gplt import GPLTAdapter
+from adapter.gplt import adapter as gplt_adapter
+from adapter.gplt.adapter import GPLTAdapter
 
 P1, P2, P3 = "1100000000000000001", "1100000000000000002", "1100000000000000003"
 
 
 def test_rankings_rank_by_position_across_pages(config, pta, monkeypatch):
-    monkeypatch.setattr(gplt, "RANKINGS_PAGE_LIMIT", 2)
+    monkeypatch.setattr(gplt_adapter, "RANKINGS_PAGE_LIMIT", 2)
     pta.route("", "gplt/problem_set.json")
     pta.route("/common-rankings", "gplt/common_rankings_page0.json", page=0, limit=2)
     pta.route("/common-rankings", "gplt/common_rankings_page1.json", page=1, limit=2)

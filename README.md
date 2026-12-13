@@ -5,16 +5,13 @@ Transform PTA (pintia.cn) competition data into formats for GPLT and XCPCIO lead
 ## Architecture
 
 ```
-config.yaml ──────────┐
-excel templates ──┐   │
-                  ▼   ▼
-              cli/gplt.py ──► core/gplt.py ──► output/gplt/*.json
-                  │               │
-                  │          pta_client.py ◄── pintia.cn (3 retries, 15s timeout)
-                  │               │            
-              cli/xcpcio.py ─► core/xcpcio.py ──► output/xcpcio/*.json
-                                                  output/xcpcio/cdp/event-feed.ndjson
-                                                  output/xcpcio/cdp/organizations
+config.yaml ──┐
+              ▼
+gplt/cli.py ───► gplt/adapter.py ───┬─► roster/ ◄── Excel rosters
+xcpcio/cli.py ─► xcpcio/adapter.py ─┴─► pta/client.py ◄── pintia.cn (3 retries, 15s timeout)
+       │
+       └─► output/gplt/*.json, output/xcpcio/*.json
+           output/xcpcio/cdp/event-feed.ndjson, output/xcpcio/cdp/organizations
 ```
 
 ## Build & Development
@@ -32,8 +29,8 @@ uv run xcpcio-cdp          # Generate Contest Data Package (NDJSON event feed)
 
 **Linting:**
 ```bash
-uv run ruff check src/ tests/     # Lint
-uv run ruff format src/ tests/    # Format
+uv run ruff check adapter/ tests/     # Lint
+uv run ruff format adapter/ tests/    # Format
 ```
 
 **Tests:**

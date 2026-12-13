@@ -3,10 +3,10 @@ import time
 
 import pendulum
 
-from adapter.models.config import Config
-from adapter.models.xcpcio import Image, Organization, Submission, Team
-from adapter.pta_client import PTAClient
-from adapter.utils import SheetReader
+from adapter.config import Config
+from adapter.pta.client import PTAClient
+from adapter.roster import read_xcpcio_roster
+from adapter.xcpcio.models import Image, Organization, Submission, Team
 
 LANGUAGE_MAPPING = {
     "GCC": "C",
@@ -21,7 +21,6 @@ LANGUAGE_MAPPING = {
 }
 
 STATUS_MAPPING = {
-    "WAIT": "WAITING",
     "WAITING": "WAITING",
     "PENDING": "PENDING",
     "JUDGING": "JUDGING",
@@ -43,7 +42,6 @@ STATUS_MAPPING = {
 class XCPCIOAdapter:
     def __init__(self, config: Config):
         self.config = config
-        self.sheet = SheetReader(config.xcpcio.excel_path, config.xcpcio.sheet_name)
         self.pta_client = PTAClient(
             pta_session=config.pta.pta_session,
             problem_set_id=config.pta.problem_set_id,
@@ -68,55 +66,34 @@ class XCPCIOAdapter:
         return ["unofficial"]
 
     def get_organizations(self) -> list[Organization]:
+        rows = read_xcpcio_roster(self.config.xcpcio.excel_path, self.config.xcpcio.sheet_name)
         organizations: list[Organization] = []
-
-        source = self.sheet.load()
-        df = source.iloc[:, [4]].copy()
-        df.columns = ["school"]
-        df["school"] = df["school"].astype(str).str.strip()
-        df_unique = df.drop_duplicates(subset=["school"], keep="first")
-        school_set = df_unique["school"].tolist()
-        for school in school_set:
+        for school in dict.fromkeys(row.school for row in rows):
             organization_id = self._organization_id(school)
-            organization_kwargs = {
-                "id": organization_id,
-                "name": school,
-            }
-            organization_kwargs["logo"] = Image(
-                url=f"{self.config.xcpcio.contest_path}/assets/logos/{organization_id}.png"
+            organizations.append(
+                Organization(
+                    id=organization_id,
+                    name=school,
+                    logo=Image(url=f"{self.config.xcpcio.contest_path}/assets/logos/{organization_id}.png"),
+                )
             )
-            organization = Organization(**organization_kwargs)
-            organizations.append(organization)
 
         return organizations
 
     def get_teams(self) -> list[Team]:
+        rows = read_xcpcio_roster(self.config.xcpcio.excel_path, self.config.xcpcio.sheet_name)
         teams: list[Team] = []
-
-        source = self.sheet.load()
-        df = source.iloc[:, [0, 1, 2, 3, 4, 5, 6, 7]].copy()
-        df.columns = ["room", "loc_num", "id", "name", "school", "member_1", "member_2", "member_3"]
-        df["room"] = df["room"].astype(str).str.strip()
-        df["loc_num"] = df["loc_num"].astype(str).str.strip()
-        df["id"] = df["id"].astype(str).str.strip()
-        df["name"] = df["name"].astype(str).str.strip()
-        df["school"] = df["school"].astype(str).str.strip()
-        df["member_1"] = df["member_1"].astype(str).str.strip()
-        df["member_2"] = df["member_2"].astype(str).str.strip()
-        df["member_3"] = df["member_3"].astype(str).str.strip()
-        data = df.to_dict(orient="records")
-        for item in data:
-            members = [item["member_1"], item["member_2"], item["member_3"]]
+        for row in rows:
             team_kwargs = {
-                "id": item["id"],
-                "name": item["name"],
-                "organization_id": self._organization_id(item["school"]),
-                "group": self._team_group(item["school"]),
+                "id": row.team_id,
+                "name": row.team_name,
+                "organization_id": self._organization_id(row.school),
+                "group": self._team_group(row.school),
+                "members": list(row.members),
             }
-            team_kwargs["members"] = [member for member in members if not SheetReader.is_empty(member)]
-            team_kwargs["location"] = f"{item['room']}-{item['loc_num']}"
-            team = Team(**team_kwargs)
-            teams.append(team)
+            if row.room is not None and row.seat is not None:
+                team_kwargs["location"] = f"{row.room}-{row.seat}"
+            teams.append(Team(**team_kwargs))
 
         return teams
 

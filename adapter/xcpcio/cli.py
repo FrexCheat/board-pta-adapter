@@ -7,9 +7,10 @@ from pathlib import Path
 from loguru import logger
 
 from adapter.config import load_config
-from adapter.core.xcpcio import XCPCIOAdapter
-from adapter.pta_client import PTAClientError
-from adapter.utils import calc_ms_time_diff, format_ms_to_time
+from adapter.jsonio import write_json
+from adapter.pta.client import PTAClientError
+from adapter.xcpcio.adapter import XCPCIOAdapter
+from adapter.xcpcio.timefmt import calc_ms_time_diff, format_ms_to_time
 
 JUDGEMENT_ID_MAPPING = {
     "ACCEPTED": "AC",
@@ -25,15 +26,11 @@ JUDGEMENT_ID_MAPPING = {
 LANGUAGES_ID = ["C", "CPP", "PYTHON", "JAVA"]
 
 
-def _write_json(path: Path, data) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2, ensure_ascii=False)
-
-
-def _build_runtime():
+def _build_runtime(*, verify_pta: bool = True):
     config = load_config()
     adapter = XCPCIOAdapter(config)
+    if verify_pta:
+        adapter.pta_client.verify()
     output_dir = Path(config.xcpcio.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     return config, adapter, output_dir
@@ -52,13 +49,13 @@ def _write_event(
 
 
 def _write_to_both(output_dir: Path, unfrozen_path: str, filename: str, data) -> None:
-    _write_json(output_dir / filename, data)
-    _write_json(output_dir / unfrozen_path / filename, data)
+    write_json(output_dir / filename, data)
+    write_json(output_dir / unfrozen_path / filename, data)
 
 
 def generate() -> None:
     logger.info("===> starting to generate static data...")
-    config, adapter, output_dir = _build_runtime()
+    config, adapter, output_dir = _build_runtime(verify_pta=False)
     unfrozen = config.xcpcio.unfrozen_path
 
     logger.info("generating config.json...")
@@ -85,8 +82,8 @@ def synchronize() -> None:
         try:
             logger.info("generating run.json...")
             submissions, submissions_unfrozen = adapter.get_submissions()
-            _write_json(output_dir / "run.json", [s.model_dump() for s in submissions])
-            _write_json(output_dir / unfrozen / "run.json", [s.model_dump() for s in submissions_unfrozen])
+            write_json(output_dir / "run.json", [s.model_dump() for s in submissions])
+            write_json(output_dir / unfrozen / "run.json", [s.model_dump() for s in submissions_unfrozen])
             logger.success("===> submissions data synchronized successfully.")
         except PTAClientError:
             logger.exception("PTA API unreachable, will retry next cycle.")

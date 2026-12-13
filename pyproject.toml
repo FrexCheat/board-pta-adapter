@@ -7,7 +7,6 @@ requires-python = ">=3.12"
 dependencies = [
     "loguru>=0.7.3",
     "openpyxl>=3.1.5",
-    "pandas>=2.3.3",
     "pendulum>=3.2.0",
     "pydantic>=2.12.5",
     "pyyaml>=6.0.3",
@@ -15,18 +14,18 @@ dependencies = [
 ]
 
 [project.scripts]
-gplt-gen = "adapter.cli.gplt:generate"
-gplt-sync = "adapter.cli.gplt:synchronize"
-xcpcio-gen = "adapter.cli.xcpcio:generate"
-xcpcio-sync = "adapter.cli.xcpcio:synchronize"
-xcpcio-cdp = "adapter.cli.xcpcio:cdp"
+gplt-gen = "adapter.gplt.cli:generate"
+gplt-sync = "adapter.gplt.cli:synchronize"
+xcpcio-gen = "adapter.xcpcio.cli:generate"
+xcpcio-sync = "adapter.xcpcio.cli:synchronize"
+xcpcio-cdp = "adapter.xcpcio.cli:cdp"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/adapter"]
+packages = ["adapter"]
 
 [tool.ruff]
 line-length = 120

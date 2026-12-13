@@ -1,21 +1,17 @@
 import time
 
-import numpy as np
-from pydantic import TypeAdapter
+from adapter.config import Config
+from adapter.gplt.models import Contest, Problem, Ranking, Student, Team
+from adapter.pta.client import PTAClient
+from adapter.roster import read_gplt_roster
 
-from adapter.models.config import Config
-from adapter.models.gplt import Contest, Problem, Ranking, Student, Team
-from adapter.pta_client import PTAClient
-from adapter.utils import SheetReader
-
-# PTA serves at most 100 common-rankings entries per page, whatever `limit` asks for.
+# PTA serves at most 100 common-rankings entries per page
 RANKINGS_PAGE_LIMIT = 100
 
 
 class GPLTAdapter:
     def __init__(self, config: Config):
         self.config = config
-        self.sheet = SheetReader(config.gplt.excel_path, config.gplt.sheet_name)
         self.pta_client = PTAClient(
             pta_session=config.pta.pta_session,
             problem_set_id=config.pta.problem_set_id,
@@ -32,27 +28,38 @@ class GPLTAdapter:
         )
 
     def get_students(self) -> list[Student]:
-        source = self.sheet.load()
-        df = source.iloc[:, [0, 1, 2, 3, 5, 6]].copy()
-        df.columns = ["id", "team_id", "name", "school", "college", "class"]
-        df["id"] = df["id"].astype(str).str.strip()
-        df["team_id"] = df["team_id"].astype(str).str.strip()
-        df["name"] = df["name"].astype(str).str.strip()
-
-        student_list_adapter = TypeAdapter(list[Student])
-        data = df.replace({np.nan: None}).to_dict(orient="records")
-        return student_list_adapter.validate_python(data)
+        rows = read_gplt_roster(self.config.gplt.excel_path, self.config.gplt.sheet_name)
+        return [
+            Student.model_validate(
+                {
+                    "id": row.student_id,
+                    "team_id": row.team_id,
+                    "name": row.name,
+                    "school": row.school,
+                    "college": row.college,
+                    "class": row.class_name,
+                }
+            )
+            for row in rows
+        ]
 
     def get_teams(self) -> list[Team]:
-        source = self.sheet.load()
-        df = source.iloc[:, [1, 4, 3, 5, 6]].copy()
-        df.columns = ["id", "name", "school", "college", "class"]
-        df["id"] = df["id"].astype(str).str.strip()
-        df = df.drop_duplicates(subset=["id"], keep="first")
-        data = df.replace({np.nan: None}).to_dict(orient="records")
-
-        team_list_adapter = TypeAdapter(list[Team])
-        return team_list_adapter.validate_python(data)
+        rows = read_gplt_roster(self.config.gplt.excel_path, self.config.gplt.sheet_name)
+        first_row_by_team_id = {}
+        for row in rows:
+            first_row_by_team_id.setdefault(row.team_id, row)
+        return [
+            Team.model_validate(
+                {
+                    "id": row.team_id,
+                    "name": row.team_name,
+                    "school": row.school,
+                    "college": row.college,
+                    "class": row.class_name,
+                }
+            )
+            for row in first_row_by_team_id.values()
+        ]
 
     def get_rankings(self) -> list[Ranking]:
         rankings: list[Ranking] = []

@@ -4,7 +4,7 @@ from typing import Any
 import requests
 from loguru import logger
 
-from adapter.models.pta import CommonRankings, ProblemSet, ProblemTypes, Submissions
+from adapter.pta.models import CommonRankings, ProblemSet, ProblemTypes, Submissions
 
 
 class PTAClientError(RuntimeError):
@@ -31,6 +31,9 @@ class PTAClient:
                 ),
             }
         )
+
+    def verify(self) -> None:
+        """Fail fast when PTA is unreachable or the session is rejected."""
         self._request(f"/problem-sets/{self.problem_set_id}")
 
     def _request(self, path: str, params: dict[str, Any] | None = None) -> requests.Response:

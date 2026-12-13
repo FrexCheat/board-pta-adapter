@@ -1,4 +1,4 @@
-from adapter.core.xcpcio import XCPCIOAdapter
+from adapter.xcpcio.adapter import XCPCIOAdapter
 
 
 def test_submissions_page_until_has_before_is_false(config, pta):

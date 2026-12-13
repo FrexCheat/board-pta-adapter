@@ -3,9 +3,8 @@ from pathlib import Path
 import pytest
 import requests
 
-from adapter.config import load_config
-from adapter.models.config import Config
-from adapter.pta_client import PTAClient
+from adapter.config import Config, load_config
+from adapter.pta.client import PTAClient
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = Path(__file__).resolve().parent / "fixtures"

@@ -21,8 +21,8 @@ uv run xcpcio-cdp          # Generate Contest Data Package (NDJSON event feed)
 
 **Linting:**
 ```bash
-uv run ruff check src/ tests/     # Lint
-uv run ruff format src/ tests/    # Format
+uv run ruff check adapter/ tests/     # Lint
+uv run ruff format adapter/ tests/    # Format
 ```
 
 Line length is 120 characters (configured in pyproject.toml).
@@ -43,25 +43,22 @@ Copy `config.template.yaml` to `config.yaml` before running. Key fields:
 ## Architecture
 
 ```
-config.yaml ──────────┐
-excel templates ──┐   │
-                  ▼   ▼
-              cli/gplt.py ──► core/gplt.py ──► output/gplt/*.json
-                  │               │
-                  │          pta_client.py ◄── pintia.cn (3 retries, 15s timeout)
-                  │               │            
-              cli/xcpcio.py ─► core/xcpcio.py ──► output/xcpcio/*.json
-                                                  output/xcpcio/cdp/event-feed.ndjson
-                                                  output/xcpcio/cdp/organizations
+config.yaml ──┐
+              ▼
+gplt/cli.py ───► gplt/adapter.py ───┬─► roster/ ◄── Excel rosters
+xcpcio/cli.py ─► xcpcio/adapter.py ─┴─► pta/client.py ◄── pintia.cn (3 retries, 15s timeout)
+       │
+       └─► output/gplt/*.json, output/xcpcio/*.json
+           output/xcpcio/cdp/event-feed.ndjson, output/xcpcio/cdp/organizations
 ```
 
-**Source layout (`src/adapter/`):**
-- `cli/gplt.py`, `cli/xcpcio.py` — CLI entry points, each self-contained with its own `_build_runtime()`
-- `core/gplt.py`, `core/xcpcio.py` — Adapter classes that transform PTA data → output format
-- `models/` — Pydantic v2 models: `config.py` (YAML config), `gplt.py` / `xcpcio.py` (output schemas), `pta.py` (API responses)
-- `pta_client.py` — `PTAClient` HTTP client
-- `utils.py` — `SheetReader` (Excel input) and time formatting helpers
-- `config.py` — YAML config loader
+**Source layout (`adapter/`):**
+- `config.py` — Pydantic config models (`Config`) and the YAML loader `load_config`
+- `jsonio.py` — `write_json` shared by both CLIs
+- `pta/` — `client.py` (`PTAClient`, `PTAClientError`), `models.py` (API responses)
+- `roster/` — Excel input: `read_gplt_roster`, `read_xcpcio_roster`, `RosterError` (cell normalization lives in `cells.py`)
+- `gplt/` — `cli.py` (entry points, own `_build_runtime()`), `adapter.py` (`GPLTAdapter`), `models.py` (output schemas)
+- `xcpcio/` — `cli.py` (entry points incl. `cdp`, own `_build_runtime()`), `adapter.py` (`XCPCIOAdapter`), `models.py`, `timefmt.py` (CDP time formatting)
 
 **Error handling:**
 - One-shot commands (`generate`, `cdp`): no try/except — failures crash with a natural traceback
@@ -77,3 +74,8 @@ excel templates ──┐   │
 - GPLT ranks are positional across pages; PTA's own `rank` field restarts tie groups at page boundaries and is not used
 - Problems without a custom PTA label get PTA's display label `<type ordinal>-<problem pool index>` (e.g. `7-1`)
 - Submission pagination (`before` = last submission ID) stops when PTA reports `hasBefore: false`
+- A roster is the Excel sheet of teams or students; `adapter.roster` owns both sheet schemas (columns are read by position, header text is not checked) and hands the adapters typed rows, never DataFrames
+- Every roster cell is trimmed once: blank cells are `None`, whole-number floats lose their `.0` (`12.0` → `12`); entirely blank rows are skipped
+- A row missing a required cell fails the whole read with one `RosterError` listing every bad row as `sheet '<name>' row <N>: <column> is required` (N is the row Excel shows; the header is row 1)
+- A team's XCPCIO `location` is `<room>-<seat>` only when both cells are filled; otherwise the field is omitted
+- `PTAClient` does no I/O on construction; `verify()` probes PTA, and every command except `xcpcio-gen` calls it on start-up (`xcpcio-gen` runs offline)

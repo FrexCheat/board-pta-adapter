@@ -1,6 +1,6 @@
 import pytest
 
-from adapter.pta_client import PTAClient, PTAClientError
+from adapter.pta.client import PTAClient, PTAClientError
 
 
 def test_http_errors_surface_as_pta_client_error(config, pta):

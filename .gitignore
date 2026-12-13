@@ -9,17 +9,19 @@ wheels/
 # Virtual environments
 .venv/
 
-#ruff cache
+# ruff cache
 .ruff_cache/
 
-#custom ignore
+# pytest cache
+.pytest_cache/
+
+# custom ignore
+skills-lock.json
+review.txt
 .agents/
 .codex/
-xlsx/
+
 output/
 templates/*.xlsx
 !templates/template.*.xlsx
 config.yaml
-review.txt
-skills-lock.json
-AGENTS.md

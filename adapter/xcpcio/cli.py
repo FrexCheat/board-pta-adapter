@@ -6,18 +6,17 @@ from pathlib import Path
 from loguru import logger
 
 from adapter.config import load_config
-from adapter.jsonio import write_json
 from adapter.pta.client import PTAClientError
+from adapter.utils import write_json
 from adapter.xcpcio.adapter import XCPCIOAdapter
 from adapter.xcpcio.cdp import Event, build_event_feed
 from adapter.xcpcio.models import Organization
 
 
-def _build_runtime(*, verify_pta: bool = True):
+def _build_runtime():
     config = load_config()
     adapter = XCPCIOAdapter(config)
-    if verify_pta:
-        adapter.pta_client.verify()
+    adapter.pta_client.verify()
     output_dir = Path(config.require_xcpcio().output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     return config, adapter, output_dir
@@ -48,11 +47,10 @@ def _write_cdp_package(output_dir: Path, events: list[Event], organizations: lis
 
 def generate() -> None:
     logger.info("===> starting to generate static data...")
-    _, adapter, output_dir = _build_runtime(verify_pta=False)
+    _, adapter, output_dir = _build_runtime()
     settings = adapter.settings
-    # Build every file before writing any, so a bad roster leaves the previous files in place.
     files = {
-        "config.json": settings.board_config(),
+        "config.json": adapter.get_board_config(),
         "organizations.json": [o.model_dump(by_alias=True, exclude_unset=True) for o in adapter.get_organizations()],
         "team.json": [t.model_dump(by_alias=True, exclude_unset=True) for t in adapter.get_teams()],
     }
@@ -67,11 +65,11 @@ def synchronize() -> None:
     logger.info("===> starting to synchronize submissions data...")
     config, adapter, output_dir = _build_runtime()
     unfrozen = config.xcpcio.unfrozen_prefix
-    snapshot = adapter.get_snapshot()  # once per run, like the config it is built from
+    problems = adapter.get_problems()
     while True:
         try:
             logger.info("generating run.json...")
-            submissions, submissions_unfrozen = adapter.get_submissions(snapshot)
+            submissions, submissions_unfrozen = adapter.get_submissions(problems)
             write_json(output_dir / "run.json", [s.model_dump() for s in submissions])
             write_json(output_dir / unfrozen / "run.json", [s.model_dump() for s in submissions_unfrozen])
             logger.success("===> submissions data synchronized successfully.")
@@ -87,12 +85,12 @@ def synchronize() -> None:
 
 def cdp() -> None:
     logger.info("===> starting to generate contest data package...")
-    _, adapter, output_dir = _build_runtime()
+    config, adapter, output_dir = _build_runtime()
 
-    snapshot = adapter.get_snapshot()
+    problems = adapter.get_problems()
     organizations = adapter.get_organizations()
-    submissions = adapter.get_all_submissions(snapshot)
-    events = build_event_feed(snapshot, organizations, adapter.get_teams(), submissions)
+    submissions = adapter.get_all_submissions(problems)
+    events = build_event_feed(config, list(problems.values()), organizations, adapter.get_teams(), submissions)
     _write_cdp_package(output_dir, events, organizations)
 
     logger.success("===> contest data package generated successfully.")

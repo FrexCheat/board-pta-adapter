@@ -1,7 +1,7 @@
-from adapter.timefmt import calc_ms_time_diff, format_ms_to_time
+from adapter.config import Config
+from adapter.utils import calc_ms_time_diff, format_ms_to_time
 from adapter.xcpcio.languages import LANGUAGE_IDS
-from adapter.xcpcio.models import Organization, Submission, Team
-from adapter.xcpcio.snapshot import ContestSnapshot
+from adapter.xcpcio.models import Organization, Problem, Submission, Team
 
 Event = dict
 
@@ -28,12 +28,15 @@ JUDGEMENT_TYPES = {
 
 
 def build_event_feed(
-    snapshot: ContestSnapshot,
+    config: Config,
+    problems: list[Problem],
     organizations: list[Organization],
     teams: list[Team],
     submissions: list[Submission],
 ) -> list[Event]:
     """The ordered CDP event feed. Raises ValueError for a submission whose status or language the CDP lacks."""
+    settings = config.require_xcpcio()
+    contest_id = config.pta.problem_set_id
     events: list[Event] = []
 
     def emit(event_type: str, data: dict, event_id: str | int | None = None) -> None:
@@ -45,27 +48,27 @@ def build_event_feed(
     emit(
         "state",
         {
-            "started": format_ms_to_time(snapshot.start_ms),
-            "ended": format_ms_to_time(snapshot.end_ms),
-            "frozen": format_ms_to_time(snapshot.freeze_ms),
+            "started": format_ms_to_time(settings.start_ms),
+            "ended": format_ms_to_time(settings.end_ms),
+            "frozen": format_ms_to_time(settings.freeze_ms),
             "thawed": None,
-            "finalized": format_ms_to_time(snapshot.end_ms + 120 * 1000),
-            "end_of_updates": format_ms_to_time(snapshot.end_ms + 150 * 1000),
+            "finalized": format_ms_to_time(settings.end_ms + 120 * 1000),
+            "end_of_updates": format_ms_to_time(settings.end_ms + 150 * 1000),
         },
     )
     emit(
         "contest",
         {
-            "id": snapshot.contest_id,
-            "name": snapshot.name,
-            "formal_name": snapshot.name,
-            "start_time": format_ms_to_time(snapshot.start_ms),
-            "duration": calc_ms_time_diff(snapshot.start_ms, snapshot.end_ms),
+            "id": contest_id,
+            "name": settings.contest_name,
+            "formal_name": settings.contest_name,
+            "start_time": format_ms_to_time(settings.start_ms),
+            "duration": calc_ms_time_diff(settings.start_ms, settings.end_ms),
             "scoreboard_type": "pass-fail",
-            "scoreboard_freeze_duration": calc_ms_time_diff(0, snapshot.freeze_duration_ms),
-            "penalty_time": snapshot.penalty_seconds // 60,
+            "scoreboard_freeze_duration": calc_ms_time_diff(0, settings.freeze_duration_ms),
+            "penalty_time": settings.penalty // 60,
         },
-        snapshot.contest_id,
+        contest_id,
     )
 
     for judgement_id, name in JUDGEMENT_TYPES.items():
@@ -83,7 +86,7 @@ def build_event_feed(
     for language_id in LANGUAGE_IDS:
         emit("languages", {"id": language_id, "name": language_id, "entry_point_required": False}, language_id)
 
-    for problem in snapshot.problems.values():
+    for problem in problems:
         emit(
             "problems",
             {
@@ -96,7 +99,7 @@ def build_event_feed(
             problem.id,
         )
 
-    for group_id, name in snapshot.groups.items():
+    for group_id, name in settings.group.items():
         emit("groups", {"id": group_id, "name": name}, group_id)
 
     for organization in organizations:
@@ -126,7 +129,7 @@ def build_event_feed(
         if submission.status not in JUDGEMENT_ID_BY_STATUS:
             raise ValueError(f"Unknown status {submission.status} for submission {submission.id}!")
 
-        submitted_at = format_ms_to_time(snapshot.start_ms + submission.timestamp)
+        submitted_at = format_ms_to_time(settings.start_ms + submission.timestamp)
         contest_time = calc_ms_time_diff(0, submission.timestamp)
         emit(
             "submissions",

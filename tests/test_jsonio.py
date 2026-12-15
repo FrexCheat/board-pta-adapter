@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from adapter.jsonio import write_json
+from adapter.utils import write_json
 
 
 def test_write_replaces_the_file_whole_and_leaves_no_temporary(tmp_path):

@@ -1,7 +1,3 @@
-# CLAUDE.md
-
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-
 ## Project Overview
 
 board-pta-adapter transforms PTA (Programming Teaching Assistant, pintia.cn) competition data into formats for GPLT and XCPCIO leaderboard display systems. It fetches problem sets and submissions from PTA's API and outputs JSON files consumed by these scoreboard frontends. The GPLT board computes standings itself from `run.json` and `students.json`; the adapter publishes no ranking.
@@ -42,7 +38,7 @@ Copy `config.template.yaml` to `config.yaml` before running. Key fields:
 - `sync_interval` — polling interval in seconds, above 0
 - `full_resync_interval` — seconds between full re-reads of all submissions, to catch rejudged ones; 0 turns it off (default 600)
 - `gplt`/`xcpcio` sections — output dirs, Excel template paths, contest parameters. Each command needs only its own section; `pta` and `sync_interval` are always required
-- `xcpcio` holds the keys the adapter reads at its top level: `contest_name`, `start_time`, `end_time`, `penalty`, `frozen_time`, `balloon_color` (one `#rrggbb` per problem, in problem pool order), `group`, `official_schools`, `output_dir`, `excel_path`, `sheet_name`, `contest_path`, `unfrozen_prefix`. `xcpcio.extend` holds the rest of the board's config.json (`options`, `medal` and so on), written as it stands; it may set none of the adapter's own keys, nor the board's `problems`/`problem_id`/`balloon_color`/`freeze_time`
+- `xcpcio` holds the keys the adapter reads at its top level: `contest_name`, `start_time`, `end_time`, `penalty`, `frozen_time`, `balloon_color` (one `#rrggbb` per problem, in problem pool order; its length must match PTA's problem count, checked when reading the problem set), `group`, `official_schools`, `output_dir`, `excel_path`, `sheet_name`, `contest_path`, `unfrozen_prefix`. `xcpcio.extend` holds the rest of the board's config.json (`options`, `medal` and so on), written as it stands; it may set none of the adapter's own keys, nor the board's `problems`/`problem_id`/`balloon_color`/`freeze_time`
 - The whole file is checked on load, before a command does anything else. The load fails on a key no model declares (a typo), an `end_time` not after its `start_time`, a `frozen_time` outside 0 to the contest's length, a negative `penalty` or one that is not whole minutes, more than 26 or empty `balloon_color`, a `balloon_color` entry that is not `#rrggbb`, an `unfrozen_prefix` that is not one directory name inside `output_dir` (or is `cdp`/`logos`, which `xcpcio-cdp` uses), or an `xcpcio.extend` setting a key the adapter reads or derives
 
 ## Architecture
@@ -52,20 +48,19 @@ config.yaml ──┐
               ▼
 gplt/cli.py ───► gplt/adapter.py ───┬─► roster/ ◄── Excel rosters
 xcpcio/cli.py ─► xcpcio/adapter.py ─┴─► pta/feed.py ─► pta/client.py ◄── pintia.cn (3 retries, 15s timeout)
-       │                                  (xcpcio-cdp reads pta/client.py directly)
+       │                                  (xcpcio-cdp skips feed.py and reads all submissions once)
        └─► output/gplt/*.json, output/xcpcio/*.json, output/xcpcio/<unfrozen_prefix>/*.json
            output/xcpcio/cdp/event-feed.ndjson, output/xcpcio/cdp/organizations
 ```
 
 **Source layout (`adapter/`):**
 - `config.py` — Pydantic config models (`Config`, `ContestClock`) and the YAML loader `load_config`
-- `jsonio.py` — `write_json` shared by both CLIs; writes a temporary file, then renames it over the target
 - `judging.py` — PTA status → XCPCIO status table (`to_status`, XCPCIO only: GPLT writes PTA's own status) and `is_terminal` (used by the feed, so by both boards)
-- `timefmt.py` — the contest time zone (`CONTEST_TIMEZONE`), millisecond timestamp and duration formatting
-- `pta/` — `client.py` (`PTAClient`, `PTAClientError`, `PTAFatalError`: paging, pacing, retries), `feed.py` (`SubmissionFeed`: incremental state), `models.py` (API responses and `SubmissionRecord`)
+- `utils.py` — `write_json` shared by both CLIs (writes a temporary file, then renames it over the target), the contest time zone (`CONTEST_TIMEZONE`), millisecond timestamp and duration formatting
+- `pta/` — `client.py` (`PTAClient`, `PTAClientError`, `PTAFatalError`: paging, pacing, retries; `fetch_problems` reads PTA problem metadata), `feed.py` (`SubmissionFeed`: incremental state), `models.py` (API responses and `SubmissionRecord`)
 - `roster/` — Excel input: `read_gplt_roster`, `read_xcpcio_roster`, `RosterError`
-- `gplt/` — `cli.py` (entry points, own `_build_runtime()`), `adapter.py` (`GPLTAdapter`), `models.py` (output schemas)
-- `xcpcio/` — `cli.py` (entry points, own `_build_runtime()`; `cdp` only writes files), `adapter.py` (`XCPCIOAdapter`), `snapshot.py` (`ContestSnapshot`: clock and problems, built once per run), `cdp.py` (`build_event_feed`, judgement-type table), `languages.py` (PTA compiler → language), `models.py`
+- `gplt/` — `cli.py` (entry points, own `_build_runtime()`), `adapter.py` (`GPLTAdapter`; `get_problems` adapts PTA problems to its `Problem` id/label/score), `models.py` (output schemas)
+- `xcpcio/` — `cli.py` (entry points, own `_build_runtime()`; `cdp` only writes files), `adapter.py` (`XCPCIOAdapter`; `get_problems` adapts PTA problems to its `Problem` id/ordinal/name/label/rgb and checks the `balloon_color` count), `cdp.py` (`build_event_feed`, judgement-type table), `languages.py` (PTA compiler → language), `models.py`
 
 **Error handling:**
 - One-shot commands (`generate`, `cdp`): no try/except — failures crash with a natural traceback
@@ -83,14 +78,15 @@ xcpcio/cli.py ─► xcpcio/adapter.py ─┴─► pta/feed.py ─► pta/clien
 
 **Data conventions:**
 - Organization IDs are the first 8 chars of the MD5 hash of the school name
+- Both boards identify a problem by the problem pool index - 1 as a string, both in problem lists and on submissions (the CDP's `problems` events and submission `problem_id` too); PTA's own problem id only looks up which contest problem a submission belongs to
 - `start_time`/`end_time` of the `gplt` and `xcpcio` sections in config.yaml are written as `YYYY-MM-DD HH:mm:ss` (Asia/Shanghai unless an offset is given); outputs use millisecond timestamps. config.yaml is the contest's only clock — PTA's own start/end are not used
-- GPLT `run.json` lists every submission as `{id, student_id, problem_id, timestamp, status, score}`: one student's own submission, PTA's own `status` and `score` (the board scores a student's problem by their best `score`), `timestamp` in milliseconds since `gplt.start_time`. A submission before the start is an error; later ones are kept, not clipped to the contest window. `student_id` matches `students.json`, whose rows carry the team
-- GPLT `contest.json` carries `start_time` and `end_time` in milliseconds
-- XCPCIO `config.json` is the `xcpcio` section's own keys (`contest_name`, `start_time` and `end_time` in milliseconds, `penalty`, `frozen_time`, `group`), `problems` derived from `balloon_color` (`id` is the pool index - 1 as a string, `label` is A, B, … in problem pool order, `balloon_color.background_color` is the configured color), then `xcpcio.extend` as written, with `options.submission_timestamp_unit: millisecond` added. `group` must name `official` and `unofficial`
+- GPLT `run.json` lists every submission as `{id, student_id, problem_id, timestamp, status, score}`: one student's own submission, PTA's own `status` and `score` (the board scores a student's problem by their best `score`), `problem_id` the pool index - 1 as a string, `timestamp` in milliseconds since `gplt.start_time`. A submission before the start is an error; later ones are kept, not clipped to the contest window. `student_id` matches `students.json`, whose rows carry the team
+- GPLT `contest.json` carries `start_time` and `end_time` in milliseconds; its `problems` are in problem pool order, `id` the pool index - 1 as a string, `label` PTA's own label
+- XCPCIO `config.json` is the `xcpcio` section's own keys (`contest_name`, `start_time` and `end_time` in milliseconds, `penalty`, `frozen_time`, `group`), `problems` from PTA's problem set (`id` is the pool index - 1 as a string, `label` is A, B, … in problem pool order, `balloon_color.background_color` is the configured color, the problem count matched against `balloon_color`), then `xcpcio.extend` as written, with `options.submission_timestamp_unit: millisecond` added. `group` must name `official` and `unofficial`
 - XCPCIO `run.json` lists submissions as `{id, team_id, problem_id, timestamp, status, language}` with `problem_id` the pool index - 1 as a string. Submissions after freeze time are marked "FROZEN" in `output_dir`; `<output_dir>/<unfrozen_prefix>` gets the same files without them
 - Team group classification is driven by `xcpcio.official_schools` in config; every school it lists needs a team in the roster
 - PTA language/status codes are mapped to XCPCIO equivalents (e.g., `GXX` → `CPP`, `PARTIAL_ACCEPTED` → `WRONG_ANSWER`); in the CDP, submissions not judged yet get a `submissions` event but no `judgements` event
-- CDP problems: `id` is the run.json problem index as a string, `label` is A, B, … in `problemPoolIndex` order (PTA's own label is not read), `rgb` is the problem's `balloon_color` from config
+- CDP problems: `id` is the problem pool index - 1 as a string, `label` is A, B, … in `problemPoolIndex` order (PTA's own label is not read), `rgb` is the problem's `balloon_color` from config
 - Roster columns are read by position (header text is not checked); a row missing a required cell, or repeating a GPLT 学号 or an XCPCIO 账号, fails the read, listing every bad row
 - A team's XCPCIO `location` is `<room>-<seat>` only when both cells are filled; otherwise the field is omitted
-- Every command except `xcpcio-gen` (offline) probes PTA on start-up
+- Every command probes PTA on start-up

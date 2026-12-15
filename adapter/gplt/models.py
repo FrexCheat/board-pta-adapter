@@ -2,8 +2,8 @@ from pydantic import BaseModel, Field
 
 
 class Problem(BaseModel):
-    id: str
-    label: str
+    id: str  # problem pool index - 1, as a string
+    label: str  # PTA's own label (e.g. L1-1, 7-2)
     score: int
 
 
@@ -38,7 +38,7 @@ class Submission(BaseModel):
 
     id: str
     student_id: str
-    problem_id: str
+    problem_id: str  # problem pool index - 1, as a string
     timestamp: int  # milliseconds since the contest started
     status: str  # PTA's own status code
     score: int

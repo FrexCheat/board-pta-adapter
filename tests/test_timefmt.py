@@ -1,6 +1,6 @@
 import pytest
 
-from adapter.timefmt import calc_ms_time_diff
+from adapter.utils import calc_ms_time_diff
 
 
 def test_duration_is_hours_minutes_seconds_milliseconds():

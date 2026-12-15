@@ -29,10 +29,18 @@ class Team(BaseModel):
     location: str | None = None
 
 
+class Problem(BaseModel):
+    id: str  # problem pool index - 1, as a string
+    ordinal: int  # the problem pool index
+    name: str  # PTA's problem title
+    label: str  # A, B, ... in problem pool order
+    rgb: str  # the balloon's background color, #rrggbb
+
+
 class Submission(BaseModel):
     id: str
     team_id: str
-    problem_id: str  # the run.json problem index: problem pool index - 1
+    problem_id: str  # problem pool index - 1, as a string
     timestamp: int
     status: str
     language: str

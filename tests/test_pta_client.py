@@ -65,6 +65,17 @@ def test_requests_are_spaced_by_the_request_interval(config, pta, monkeypatch):
     assert 0.4 < sleeps[0] <= 0.5
 
 
+def test_fetch_problems_reads_pta_problem_metadata(config, pta):
+    pta.route("/problem-types", "xcpc/problem_types.json")
+
+    problems = _client(config).fetch_problems()
+
+    assert [(p.id, p.problemPoolIndex, p.label, p.score) for p in problems.labels] == [
+        ("1100000000000000001", 1, "A", 81),
+        ("1100000000000000002", 2, "B", 60),
+    ]
+
+
 def test_all_submissions_page_back_to_the_oldest(config, pta):
     pta.route("/submissions", "gplt/submissions_page0.json", limit=200, filter="{}")
     pta.route("/submissions", "gplt/submissions_page1.json", before=ID(4), limit=200, filter="{}")

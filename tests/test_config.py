@@ -29,7 +29,7 @@ def _load(edits=None) -> Config:
 
 
 def test_times_without_offset_are_asia_shanghai_and_written_as_milliseconds():
-    payload = json.loads(json.dumps(_load().xcpcio.board_config()))
+    payload = json.loads(json.dumps(_load().xcpcio.board_config([])))
 
     assert payload["start_time"] == 1_775_440_800_000  # 2026-04-06T02:00:00Z
     assert payload["end_time"] == 1_775_458_800_000
@@ -47,21 +47,10 @@ def test_millisecond_timestamp_is_rejected():
         _load({"xcpcio.start_time": 1_775_440_800_000})
 
 
-def test_problems_are_derived_from_balloon_color():
-    payload = _load({"xcpcio.balloon_color": COLORS[:2]}).xcpcio.board_config()
-
-    assert payload["problems"] == [
-        {"id": "0", "label": "A", "balloon_color": {"background_color": "#e25b2e"}},
-        {"id": "1", "label": "B", "balloon_color": {"background_color": "#f8b7bd"}},
-    ]
-    assert "problem_id" not in payload
-    assert "balloon_color" not in payload
-
-
 def test_extend_keys_pass_through_unchanged():
     payload = _load(
         {"xcpcio.extend.status_time_display": {"correct": False}, "xcpcio.extend.theme": {"dark": True}}
-    ).xcpcio.board_config()
+    ).xcpcio.board_config([])
 
     assert payload["status_time_display"] == {"correct": False}
     assert payload["theme"] == {"dark": True}  # a key the adapter has never heard of
@@ -69,18 +58,18 @@ def test_extend_keys_pass_through_unchanged():
 
 
 def test_extend_keys_left_out_of_the_config_stay_out_of_config_json():
-    payload = _load({"xcpcio.extend.medal": DELETE, "xcpcio.extend.logo": DELETE}).xcpcio.board_config()
+    payload = _load({"xcpcio.extend.medal": DELETE, "xcpcio.extend.logo": DELETE}).xcpcio.board_config([])
 
     assert "medal" not in payload
     assert "logo" not in payload
 
 
 def test_config_json_says_submission_timestamps_are_milliseconds():
-    assert _load().xcpcio.board_config()["options"] == {
+    assert _load().xcpcio.board_config([])["options"] == {
         "enable_organization": True,
         "submission_timestamp_unit": "millisecond",
     }
-    assert _load({"xcpcio.extend.options": DELETE}).xcpcio.board_config()["options"] == {
+    assert _load({"xcpcio.extend.options": DELETE}).xcpcio.board_config([])["options"] == {
         "submission_timestamp_unit": "millisecond"
     }
 

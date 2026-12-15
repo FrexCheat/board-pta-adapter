@@ -1,7 +1,20 @@
+import json
+import os
+from pathlib import Path
+
 import pendulum
 
 # The contest's zone: config.yaml times without an offset are in it, and the CDP writes its times in it.
 CONTEST_TIMEZONE = pendulum.timezone("Asia/Shanghai")
+
+
+def write_json(path: Path, data) -> None:
+    """Write `data` as JSON, replacing `path` in one step so a reader never sees a half-written file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    with temporary.open("w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+    os.replace(temporary, path)
 
 
 def format_ms_to_time(timestamp_ms: int) -> str:

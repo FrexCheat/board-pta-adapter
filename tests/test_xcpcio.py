@@ -18,7 +18,7 @@ def test_submissions_are_read_in_full_then_kept_current(config, pta):
     _route_submissions(pta)
 
     adapter = XCPCIOAdapter(config)
-    submissions, submissions_unfrozen = adapter.get_submissions(adapter.get_snapshot())
+    submissions, submissions_unfrozen = adapter.get_submissions(adapter.get_problems())
 
     expected = [
         {
@@ -53,18 +53,34 @@ def test_submissions_are_read_in_full_then_kept_current(config, pta):
     ]
 
 
-def test_snapshot_derives_problems_and_freeze_from_config_clock(config, pta):
-    config.xcpcio.frozen_time = 3600
+def test_problems_derive_ids_labels_and_colors_from_pta_and_config(config, pta):
+    pta.route("/problem-types", "xcpc/problem_types.json")
+    adapter = XCPCIOAdapter(config)
+    problems = adapter.get_problems()
+
+    assert [(p.id, p.ordinal, p.name, p.label, p.rgb) for p in problems.values()] == [
+        ("0", 1, "有人截图了！", "A", "#e25b2e"),
+        ("1", 2, "签到", "B", "#f8b7bd"),
+    ]
+
+
+def test_board_config_problems_come_from_get_problems(config, pta):
     pta.route("/problem-types", "xcpc/problem_types.json")
 
-    snapshot = XCPCIOAdapter(config).get_snapshot()
+    payload = XCPCIOAdapter(config).get_board_config()
 
-    assert snapshot.start_ms == 1_775_440_800_000  # 2026-04-06 10:00 Asia/Shanghai
-    assert snapshot.freeze_ms == 1_775_458_800_000 - 3_600_000
-    assert [(p.id, p.ordinal, p.label, p.rgb) for p in snapshot.problems.values()] == [
-        ("0", 1, "A", "#e25b2e"),
-        ("1", 2, "B", "#f8b7bd"),
+    assert payload["problems"] == [
+        {"id": "0", "label": "A", "balloon_color": {"background_color": "#e25b2e"}},
+        {"id": "1", "label": "B", "balloon_color": {"background_color": "#f8b7bd"}},
     ]
+
+
+def test_freeze_fits_the_config_clock(config):
+    config.xcpcio.frozen_time = 3600
+
+    assert config.xcpcio.start_ms == 1_775_440_800_000  # 2026-04-06 10:00 Asia/Shanghai
+    assert config.xcpcio.freeze_ms == 1_775_458_800_000 - 3_600_000
+    assert config.xcpcio.freeze_duration_ms == 3_600_000
 
 
 def test_cdp_labels_follow_the_problem_pool_order_not_pta_labels(config, pta):
@@ -72,34 +88,35 @@ def test_cdp_labels_follow_the_problem_pool_order_not_pta_labels(config, pta):
     first, second = problem_types["labels"]
     problem_types["labels"] = [{**second, "label": "7-2"}, {**first, "label": ""}]  # out of pool order
     pta.route_json("/problem-types", problem_types)
+    adapter = XCPCIOAdapter(config)
+    problems = adapter.get_problems()
 
-    snapshot = XCPCIOAdapter(config).get_snapshot()
-
-    assert [(p.ordinal, p.label) for p in snapshot.problems.values()] == [(1, "A"), (2, "B")]
+    assert [(p.ordinal, p.label) for p in problems.values()] == [(1, "A"), (2, "B")]
 
 
-def test_snapshot_rejects_pta_problems_the_config_does_not_list(config, pta):
+def test_get_problems_rejects_pta_problems_the_config_does_not_list(config, pta):
     config.xcpcio.balloon_color = config.xcpcio.balloon_color[:1]
     pta.route("/problem-types", "xcpc/problem_types.json")
 
-    with pytest.raises(ValueError, match=r"pool indexes \[1, 2\] do not match balloon_color, which lists 1 problems"):
-        XCPCIOAdapter(config).get_snapshot()
+    with pytest.raises(ValueError, match=r"PTA lists 2 problems, balloon_color lists 1"):
+        XCPCIOAdapter(config).get_problems()
 
 
 def test_a_submission_before_the_start_is_an_error(config, pta):
     config.xcpcio.start_time += timedelta(minutes=5)  # submission ...01 came at 10:01:28
     _route_submissions(pta)
     adapter = XCPCIOAdapter(config)
+    problems = adapter.get_problems()
 
     with pytest.raises(ValueError, match=r"submission 1500000000000000001 was made at 2026-04-06T10:01:28\.000\+08:00"):
-        adapter.get_submissions(adapter.get_snapshot())
+        adapter.get_submissions(problems)
 
 
 def test_a_submission_for_an_unlisted_problem_is_an_error(config, pta):
     pta.route("/problem-types", "xcpc/problem_types.json")
     adapter = XCPCIOAdapter(config)
-    snapshot = adapter.get_snapshot()
-    record = SubmissionRecord("s1", "team001", "9999", snapshot.start_ms, "ACCEPTED", 100, "GXX")
+    problems = adapter.get_problems()
+    record = SubmissionRecord("s1", "team001", "9999", config.xcpcio.start_ms, "ACCEPTED", 100, "GXX")
 
     with pytest.raises(ValueError, match="submission s1 is for problem 9999"):
-        adapter._submission(record, snapshot)
+        adapter._submission(record, problems)

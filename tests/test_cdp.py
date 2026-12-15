@@ -9,9 +9,14 @@ from adapter.xcpcio.models import Organization, Submission, Team
 
 
 @pytest.fixture
-def snapshot(config, pta):
+def pta_problems(config, pta):
     pta.route("/problem-types", "xcpc/problem_types.json")
-    return XCPCIOAdapter(config).get_snapshot()
+    return XCPCIOAdapter(config).get_problems()
+
+
+@pytest.fixture
+def board_problems(pta_problems):
+    return list(pta_problems.values())
 
 
 ORGANIZATIONS = [Organization(id="a6b83b4d", name="School")]
@@ -26,12 +31,12 @@ def _types(events):
     return [(event["type"], event["token"], event.get("id")) for event in events]
 
 
-def test_event_feed_lists_every_event_type_in_order(config, pta, snapshot):
+def test_event_feed_lists_every_event_type_in_order(config, pta, pta_problems, board_problems):
     pta.route("/submissions", "xcpc/submissions_page0.json", limit=200, filter="{}")
     pta.route("/submissions", "xcpc/submissions_page1.json", before="1500000000000000002", limit=200, filter="{}")
-    submissions = XCPCIOAdapter(config).get_all_submissions(snapshot)
+    submissions = XCPCIOAdapter(config).get_all_submissions(pta_problems)
 
-    events = build_event_feed(snapshot, ORGANIZATIONS, TEAMS, submissions)
+    events = build_event_feed(config, board_problems, ORGANIZATIONS, TEAMS, submissions)
 
     judgement_types = ["AC", "WA", "CE", "RTE", "TLE", "MLE", "OLE", "PE"]
     expected = [
@@ -82,8 +87,8 @@ def test_event_feed_lists_every_event_type_in_order(config, pta, snapshot):
 
 
 @pytest.mark.parametrize("status", ["WAITING", "PENDING", "JUDGING", "COMPILING", "RUNNING"])
-def test_unjudged_submission_has_no_judgement(snapshot, status):
-    events = build_event_feed(snapshot, ORGANIZATIONS, TEAMS, [_submission(status=status)])
+def test_unjudged_submission_has_no_judgement(config, board_problems, status):
+    events = build_event_feed(config, board_problems, ORGANIZATIONS, TEAMS, [_submission(status=status)])
 
     assert [event["type"] for event in events][-1] == "submissions"
 
@@ -95,9 +100,9 @@ def test_unjudged_submission_has_no_judgement(snapshot, status):
         (_submission(language="UNKNOWN"), "Unknown language UNKNOWN for submission s1"),
     ],
 )
-def test_unmapped_status_or_language_names_the_submission(snapshot, submission, message):
+def test_unmapped_status_or_language_names_the_submission(config, board_problems, submission, message):
     with pytest.raises(ValueError, match=message):
-        build_event_feed(snapshot, ORGANIZATIONS, TEAMS, [submission])
+        build_event_feed(config, board_problems, ORGANIZATIONS, TEAMS, [submission])
 
 
 def test_missing_logo_keeps_the_previous_package(tmp_path):

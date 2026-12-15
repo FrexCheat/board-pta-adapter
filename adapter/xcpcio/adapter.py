@@ -1,4 +1,5 @@
 import hashlib
+import string
 from functools import cached_property
 
 from adapter.config import Config
@@ -8,8 +9,7 @@ from adapter.pta.feed import SubmissionFeed
 from adapter.pta.models import SubmissionRecord
 from adapter.roster import XCPCIORosterRow, read_xcpcio_roster
 from adapter.xcpcio.languages import to_language
-from adapter.xcpcio.models import Image, Organization, Submission, Team
-from adapter.xcpcio.snapshot import ContestSnapshot, build_snapshot
+from adapter.xcpcio.models import Image, Organization, Problem, Submission, Team
 
 
 class XCPCIOAdapter:
@@ -40,6 +40,32 @@ class XCPCIOAdapter:
         if absent:
             raise ValueError(f"official_schools {absent} have no team in {self.settings.excel_path}")
         return rows
+
+    def get_problems(self) -> dict[str, Problem]:
+        """The contest's problems keyed by PTA problem id, in problem pool order."""
+        ordered = sorted(self.pta_client.fetch_problems().labels, key=lambda problem: problem.problemPoolIndex)
+        colors = self.settings.balloon_color
+        if len(ordered) != len(colors):
+            raise ValueError(f"PTA lists {len(ordered)} problems, balloon_color lists {len(colors)}")
+        return {
+            problem.id: Problem(
+                id=str(problem.problemPoolIndex - 1),
+                ordinal=problem.problemPoolIndex,
+                name=problem.title,
+                label=string.ascii_uppercase[problem.problemPoolIndex - 1],
+                rgb=colors[problem.problemPoolIndex - 1],
+            )
+            for problem in ordered
+        }
+
+    def get_board_config(self) -> dict:
+        """The board's config.json payload, its problems resolved from PTA."""
+        return self.settings.board_config(
+            [
+                {"id": problem.id, "label": problem.label, "balloon_color": {"background_color": problem.rgb}}
+                for problem in self.get_problems().values()
+            ]
+        )
 
     def get_organizations(self) -> list[Organization]:
         organizations: list[Organization] = []
@@ -72,12 +98,8 @@ class XCPCIOAdapter:
 
         return teams
 
-    def get_snapshot(self) -> ContestSnapshot:
-        return build_snapshot(self.config, self.pta_client.fetch_problem_types())
-
-    @staticmethod
-    def _submission(record: SubmissionRecord, snapshot: ContestSnapshot) -> Submission:
-        problem = snapshot.problems.get(record.problem_id)
+    def _submission(self, record: SubmissionRecord, problems: dict[str, Problem]) -> Submission:
+        problem = problems.get(record.problem_id)
         if problem is None:
             raise ValueError(
                 f"submission {record.id} is for problem {record.problem_id}, which the contest does not list"
@@ -86,22 +108,22 @@ class XCPCIOAdapter:
             id=record.id,
             team_id=record.student_number,
             problem_id=problem.id,
-            timestamp=record.ms_since(snapshot.start_ms),
+            timestamp=record.ms_since(self.settings.start_ms),
             status=to_status(record.status),
             language=to_language(record.compiler),
         )
 
-    def get_submissions(self, snapshot: ContestSnapshot) -> tuple[list[Submission], list[Submission]]:
+    def get_submissions(self, problems: dict[str, Problem]) -> tuple[list[Submission], list[Submission]]:
         """The submissions, incrementally kept current: frozen (as shown during the freeze) and unfrozen."""
-        unfrozen = [self._submission(record, snapshot) for record in self.feed.poll()]
+        unfrozen = [self._submission(record, problems) for record in self.feed.poll()]
         frozen = [
             submission.model_copy(update={"status": "FROZEN"})
-            if snapshot.start_ms + submission.timestamp > snapshot.freeze_ms
+            if self.settings.start_ms + submission.timestamp > self.settings.freeze_ms
             else submission
             for submission in unfrozen
         ]
         return frozen, unfrozen
 
-    def get_all_submissions(self, snapshot: ContestSnapshot) -> list[Submission]:
+    def get_all_submissions(self, problems: dict[str, Problem]) -> list[Submission]:
         """Every submission as PTA reports it now, read in full; the CDP is a one-off, so it skips the feed."""
-        return [self._submission(record, snapshot) for record in self.pta_client.fetch_all_submissions().submissions]
+        return [self._submission(record, problems) for record in self.pta_client.fetch_all_submissions().submissions]

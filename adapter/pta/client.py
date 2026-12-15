@@ -97,7 +97,8 @@ class PTAClient:
         payload = self._get(f"/problem-sets/{self.problem_set_id}")
         return ProblemSet.model_validate(payload)
 
-    def fetch_problem_types(self) -> ProblemTypes:
+    def fetch_problems(self) -> ProblemTypes:
+        """The problem set's problems and their metadata, as PTA reports them."""
         payload = self._get(f"/problem-sets/{self.problem_set_id}/problem-types")
         return ProblemTypes.model_validate(payload)
 

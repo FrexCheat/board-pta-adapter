@@ -3,7 +3,7 @@ from dataclasses import dataclass
 import pendulum
 from pydantic import BaseModel, ConfigDict
 
-from adapter.timefmt import format_ms_to_time
+from adapter.utils import format_ms_to_time
 
 # PTA's web UI labels a problem without a custom label as `<type ordinal>-<problem pool index>`, e.g. "7-1".
 PROBLEM_TYPE_ORDINALS = {
@@ -38,10 +38,10 @@ class StudentUser(BaseModel):
 class Problem(BaseModel):
     model_config = ConfigDict(extra="allow")
 
-    id: str
+    id: str  # PTA's problem id
     label: str
     score: int
-    problemPoolIndex: int
+    problemPoolIndex: int  # 1-based index in the problem pool; outputs use it - 1 as the problem id
     title: str
     type: str
 
@@ -110,7 +110,7 @@ class SubmissionRecord:
 
     id: str
     student_number: str
-    problem_id: str
+    problem_id: str  # PTA's problem id; adapters map it to the contest problem id (pool index - 1)
     submitted_ms: int  # epoch milliseconds
     status: str  # PTA's own status code
     score: int

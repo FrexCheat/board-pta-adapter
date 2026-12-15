@@ -6,7 +6,7 @@ from typing import Annotated, Any
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
-from adapter.timefmt import CONTEST_TIMEZONE
+from adapter.utils import CONTEST_TIMEZONE
 
 OWNED_KEYS = (
     "contest_name",
@@ -91,8 +91,9 @@ HexColor = Annotated[str, StringConstraints(pattern=r"^#[0-9A-Fa-f]{6}$")]
 class XCPCIOConfig(ContestClock):
     """The XCPCIO board: where its files go, and the contest as the adapter reads it.
 
-    The board's config.json is this section's own keys (contest times in milliseconds, `problems` derived from
-    `balloon_color`), then `extend` as written, with `submission_timestamp_unit` added to `options`.
+    The board's config.json is this section's own keys (contest times in milliseconds, `problems` adapted from
+    PTA's problem set and coloured by `balloon_color`), then `extend` as written, with `submission_timestamp_unit`
+    added to `options`.
     """
 
     output_dir: str
@@ -163,22 +164,24 @@ class XCPCIOConfig(ContestClock):
             )
         return self
 
-    def board_problems(self) -> list[dict]:
-        """The problems as config.json lists them: the pool index - 1 as id, then A, B, ... as label."""
-        return [
-            {"id": str(index), "label": string.ascii_uppercase[index], "balloon_color": {"background_color": color}}
-            for index, color in enumerate(self.balloon_color)
-        ]
+    @property
+    def freeze_ms(self) -> int:
+        """When the board freezes: `frozen_time` seconds before the end."""
+        return self.end_ms - self.frozen_time * 1000
 
-    def board_config(self) -> dict:
-        """The payload of the board's config.json."""
+    @property
+    def freeze_duration_ms(self) -> int:
+        return self.frozen_time * 1000
+
+    def board_config(self, problems: list[dict]) -> dict:
+        """The payload of the board's config.json; `problems` are its problems, in problem pool order."""
         payload = {
             "contest_name": self.contest_name,
             "start_time": self.start_ms,
             "end_time": self.end_ms,
             "penalty": self.penalty,
             "frozen_time": self.frozen_time,
-            "problems": self.board_problems(),
+            "problems": problems,
             "group": dict(self.group),
             **self.extend,
         }

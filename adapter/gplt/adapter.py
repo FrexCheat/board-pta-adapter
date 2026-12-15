@@ -27,16 +27,27 @@ class GPLTAdapter:
         """The roster sheet, read once per run."""
         return read_gplt_roster(self.settings.excel_path, self.settings.sheet_name)
 
+    def get_problems(self) -> dict[str, Problem]:
+        """The contest's problems keyed by PTA problem id, in problem pool order."""
+        ordered = sorted(self.pta_client.fetch_problems().labels, key=lambda problem: problem.problemPoolIndex)
+        return {
+            problem.id: Problem(
+                id=str(problem.problemPoolIndex - 1),
+                label=problem.display_label,
+                score=problem.score,
+            )
+            for problem in ordered
+        }
+
     def get_contest(self) -> Contest:
         problem_set = self.pta_client.fetch_problem_set()
-        problem_types = self.pta_client.fetch_problem_types()
         return Contest(
             title=problem_set.problemSet.name,
             start_time=self.settings.start_ms,
             end_time=self.settings.end_ms,
             standard_1=self.settings.standard_1,
             standard_2=self.settings.standard_2,
-            problems=[Problem(id=p.id, label=p.display_label, score=p.score) for p in problem_types.labels],
+            problems=list(self.get_problems().values()),
         )
 
     def get_students(self) -> list[Student]:
@@ -71,17 +82,24 @@ class GPLTAdapter:
             for row in first_row_by_team_id.values()
         ]
 
-    def get_submissions(self) -> list[Submission]:
+    def get_submissions(self, problems: dict[str, Problem]) -> list[Submission]:
         """Every submission, newest first, kept current incrementally."""
         start_ms = self.settings.start_ms
-        return [
-            Submission(
-                id=record.id,
-                student_id=record.student_number,
-                problem_id=record.problem_id,
-                timestamp=record.ms_since(start_ms),
-                status=record.status,
-                score=record.score,
+        submissions = []
+        for record in self.feed.poll():
+            problem = problems.get(record.problem_id)
+            if problem is None:
+                raise ValueError(
+                    f"submission {record.id} is for problem {record.problem_id}, which the contest does not list"
+                )
+            submissions.append(
+                Submission(
+                    id=record.id,
+                    student_id=record.student_number,
+                    problem_id=problem.id,
+                    timestamp=record.ms_since(start_ms),
+                    status=record.status,
+                    score=record.score,
+                )
             )
-            for record in self.feed.poll()
-        ]
+        return submissions

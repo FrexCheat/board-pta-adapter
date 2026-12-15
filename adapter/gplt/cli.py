@@ -5,8 +5,8 @@ from loguru import logger
 
 from adapter.config import load_config
 from adapter.gplt.adapter import GPLTAdapter
-from adapter.jsonio import write_json
 from adapter.pta.client import PTAClientError
+from adapter.utils import write_json
 
 
 def _build_runtime():
@@ -21,7 +21,6 @@ def _build_runtime():
 def generate() -> None:
     logger.info("===> starting to generate static data...")
     _, adapter, output_dir = _build_runtime()
-    # Build every file before writing any, so bad PTA data or a bad roster leaves the previous files in place.
     files = {
         "contest.json": adapter.get_contest().model_dump(),
         "students.json": [s.model_dump(by_alias=True, exclude_none=True) for s in adapter.get_students()],
@@ -37,10 +36,11 @@ def generate() -> None:
 def synchronize() -> None:
     logger.info("===> starting to synchronize submissions data...")
     config, adapter, output_dir = _build_runtime()
+    problems = adapter.get_problems()
     while True:
         try:
             logger.info("generating run.json...")
-            submissions = adapter.get_submissions()
+            submissions = adapter.get_submissions(problems)
             write_json(output_dir / "run.json", [submission.model_dump() for submission in submissions])
             logger.success("===> submissions data synchronized successfully.")
         except PTAClientError:

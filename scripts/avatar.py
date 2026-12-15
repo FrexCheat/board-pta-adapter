@@ -20,7 +20,8 @@ def process(type: str = "xcpcio", ext: str = "png") -> None:
 
     if type == "xcpcio" and not xcpcio_org_path.exists():
         logger.error(
-            f"Error: {xcpcio_org_path} does not exist! Please run the CLI to generate the organizations.json file first."
+            f"Error: {xcpcio_org_path} does not exist! "
+            "Please run the CLI to generate the organizations.json file first."
         )
         return
 
@@ -30,7 +31,7 @@ def process(type: str = "xcpcio", ext: str = "png") -> None:
         )
         return
 
-    shutil.rmtree(dst_dir)
+    shutil.rmtree(dst_dir, ignore_errors=True)
     dst_dir.mkdir(parents=True, exist_ok=True)
 
     orgs = []

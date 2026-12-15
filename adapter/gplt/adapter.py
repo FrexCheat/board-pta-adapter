@@ -1,34 +1,45 @@
-import time
+from functools import cached_property
 
 from adapter.config import Config
-from adapter.gplt.models import Contest, Problem, Ranking, Student, Team
+from adapter.gplt.models import Contest, Problem, Student, Submission, Team
 from adapter.pta.client import PTAClient
-from adapter.roster import read_gplt_roster
-
-# PTA serves at most 100 common-rankings entries per page
-RANKINGS_PAGE_LIMIT = 100
+from adapter.pta.feed import SubmissionFeed
+from adapter.roster import GPLTRosterRow, read_gplt_roster
 
 
 class GPLTAdapter:
     def __init__(self, config: Config):
         self.config = config
+        self.settings = config.require_gplt()
         self.pta_client = PTAClient(
             pta_session=config.pta.pta_session,
             problem_set_id=config.pta.problem_set_id,
+            request_interval=config.pta.request_interval,
         )
+        self.feed = SubmissionFeed(
+            self.pta_client,
+            refresh_batch=config.pta.refresh_batch,
+            full_resync_interval=config.full_resync_interval,
+        )
+
+    @cached_property
+    def roster(self) -> list[GPLTRosterRow]:
+        """The roster sheet, read once per run."""
+        return read_gplt_roster(self.settings.excel_path, self.settings.sheet_name)
 
     def get_contest(self) -> Contest:
         problem_set = self.pta_client.fetch_problem_set()
         problem_types = self.pta_client.fetch_problem_types()
         return Contest(
             title=problem_set.problemSet.name,
-            standard_1=self.config.gplt.standard_1,
-            standard_2=self.config.gplt.standard_2,
+            start_time=self.settings.start_ms,
+            end_time=self.settings.end_ms,
+            standard_1=self.settings.standard_1,
+            standard_2=self.settings.standard_2,
             problems=[Problem(id=p.id, label=p.display_label, score=p.score) for p in problem_types.labels],
         )
 
     def get_students(self) -> list[Student]:
-        rows = read_gplt_roster(self.config.gplt.excel_path, self.config.gplt.sheet_name)
         return [
             Student.model_validate(
                 {
@@ -40,13 +51,12 @@ class GPLTAdapter:
                     "class": row.class_name,
                 }
             )
-            for row in rows
+            for row in self.roster
         ]
 
     def get_teams(self) -> list[Team]:
-        rows = read_gplt_roster(self.config.gplt.excel_path, self.config.gplt.sheet_name)
         first_row_by_team_id = {}
-        for row in rows:
+        for row in self.roster:
             first_row_by_team_id.setdefault(row.team_id, row)
         return [
             Team.model_validate(
@@ -61,21 +71,17 @@ class GPLTAdapter:
             for row in first_row_by_team_id.values()
         ]
 
-    def get_rankings(self) -> list[Ranking]:
-        rankings: list[Ranking] = []
-        page = 0
-        while True:
-            common_rankings = self.pta_client.fetch_common_rankings(page, RANKINGS_PAGE_LIMIT)
-            for item in common_rankings.commonRankings:
-                ranking = Ranking(
-                    id=common_rankings.studentUserById[item.user.studentUserId].studentNumber,
-                    # Positional rank: PTA's own `rank` restarts tie groups at page starts (…, 199, 200, 190, …).
-                    rank=len(rankings) + 1,
-                    score=item.totalScore,
-                    problems_score=item.problemScoreByProblemSetProblemId,
-                )
-                rankings.append(ranking)
-            page += 1
-            if page * RANKINGS_PAGE_LIMIT >= common_rankings.total:
-                return rankings
-            time.sleep(1)
+    def get_submissions(self) -> list[Submission]:
+        """Every submission, newest first, kept current incrementally."""
+        start_ms = self.settings.start_ms
+        return [
+            Submission(
+                id=record.id,
+                student_id=record.student_number,
+                problem_id=record.problem_id,
+                timestamp=record.ms_since(start_ms),
+                status=record.status,
+                score=record.score,
+            )
+            for record in self.feed.poll()
+        ]

@@ -3,7 +3,7 @@ name = "board-pta-adapter"
 version = "1.0.0"
 description = "GPLT/XCPC Competition Leaderboard Adapter for PTA"
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = "==3.14.*"
 dependencies = [
     "loguru>=0.7.3",
     "openpyxl>=3.1.5",
@@ -29,6 +29,9 @@ packages = ["adapter"]
 
 [tool.ruff]
 line-length = 120
+
+[tool.ruff.lint]
+extend-select = ["E501"]
 
 [dependency-groups]
 dev = [

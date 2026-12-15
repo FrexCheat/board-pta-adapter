@@ -18,7 +18,7 @@ def _build_runtime(*, verify_pta: bool = True):
     adapter = XCPCIOAdapter(config)
     if verify_pta:
         adapter.pta_client.verify()
-    output_dir = Path(config.xcpcio.output_dir)
+    output_dir = Path(config.require_xcpcio().output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     return config, adapter, output_dir
 
@@ -48,21 +48,17 @@ def _write_cdp_package(output_dir: Path, events: list[Event], organizations: lis
 
 def generate() -> None:
     logger.info("===> starting to generate static data...")
-    config, adapter, output_dir = _build_runtime(verify_pta=False)
-    unfrozen = config.xcpcio.unfrozen_path
-
-    logger.info("generating config.json...")
-    _write_to_both(output_dir, unfrozen, "config.json", config.xcpcio.config.board_config())
-
-    logger.info("generating organizations.json...")
-    organizations = adapter.get_organizations()
-    organizations_payload = [o.model_dump(by_alias=True, exclude_unset=True) for o in organizations]
-    _write_to_both(output_dir, unfrozen, "organizations.json", organizations_payload)
-
-    logger.info("generating team.json...")
-    teams = adapter.get_teams()
-    teams_payload = [t.model_dump(by_alias=True, exclude_unset=True) for t in teams]
-    _write_to_both(output_dir, unfrozen, "team.json", teams_payload)
+    _, adapter, output_dir = _build_runtime(verify_pta=False)
+    settings = adapter.settings
+    # Build every file before writing any, so a bad roster leaves the previous files in place.
+    files = {
+        "config.json": settings.board_config(),
+        "organizations.json": [o.model_dump(by_alias=True, exclude_unset=True) for o in adapter.get_organizations()],
+        "team.json": [t.model_dump(by_alias=True, exclude_unset=True) for t in adapter.get_teams()],
+    }
+    for filename, data in files.items():
+        logger.info("generating {}...", filename)
+        _write_to_both(output_dir, settings.unfrozen_path, filename, data)
 
     logger.success("===> static data generated successfully.")
 
@@ -71,10 +67,11 @@ def synchronize() -> None:
     logger.info("===> starting to synchronize submissions data...")
     config, adapter, output_dir = _build_runtime()
     unfrozen = config.xcpcio.unfrozen_path
+    snapshot = adapter.get_snapshot()  # once per run, like the config it is built from
     while True:
         try:
             logger.info("generating run.json...")
-            submissions, submissions_unfrozen = adapter.get_submissions(adapter.get_snapshot())
+            submissions, submissions_unfrozen = adapter.get_submissions(snapshot)
             write_json(output_dir / "run.json", [s.model_dump() for s in submissions])
             write_json(output_dir / unfrozen / "run.json", [s.model_dump() for s in submissions_unfrozen])
             logger.success("===> submissions data synchronized successfully.")
@@ -94,7 +91,7 @@ def cdp() -> None:
 
     snapshot = adapter.get_snapshot()
     organizations = adapter.get_organizations()
-    _, submissions = adapter.get_submissions(snapshot)
+    submissions = adapter.get_all_submissions(snapshot)
     events = build_event_feed(snapshot, organizations, adapter.get_teams(), submissions)
     _write_cdp_package(output_dir, events, organizations)
 

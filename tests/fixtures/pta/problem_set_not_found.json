@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "PROBLEM_SET_NOT_FOUND",
+    "message": "题目集不存在"
+  }
+}

@@ -29,7 +29,7 @@ def _types(events):
 def test_event_feed_lists_every_event_type_in_order(config, pta, snapshot):
     pta.route("/submissions", "xcpc/submissions_page0.json", limit=200, filter="{}")
     pta.route("/submissions", "xcpc/submissions_page1.json", before="1500000000000000002", limit=200, filter="{}")
-    _, submissions = XCPCIOAdapter(config).get_submissions(snapshot)
+    submissions = XCPCIOAdapter(config).get_all_submissions(snapshot)
 
     events = build_event_feed(snapshot, ORGANIZATIONS, TEAMS, submissions)
 
@@ -39,8 +39,8 @@ def test_event_feed_lists_every_event_type_in_order(config, pta, snapshot):
         ("contest", "1000000000000000000"),
         *[("judgement-types", judgement_id) for judgement_id in judgement_types],
         *[("languages", language) for language in ["C", "CPP", "PYTHON", "JAVA"]],
-        ("problems", 0),
-        ("problems", 1),
+        ("problems", "0"),
+        ("problems", "1"),
         ("groups", "official"),
         ("groups", "unofficial"),
         ("organizations", "a6b83b4d"),
@@ -63,16 +63,16 @@ def test_event_feed_lists_every_event_type_in_order(config, pta, snapshot):
     assert contest["scoreboard_freeze_duration"] == "01:00:00.000"
     assert contest["penalty_time"] == 20
     assert events[14]["data"] == {
-        "id": 0,
+        "id": "0",
         "name": "有人截图了！",
         "label": "A",
         "ordinal": 1,
-        "rgb": config.xcpcio.config.balloon_color[0],
+        "rgb": "#e25b2e",
     }
     assert events[-6]["data"] == {
         "id": "1500000000000000003",
         "team_id": "team001",
-        "problem_id": 1,
+        "problem_id": "1",
         "language_id": "CPP",
         "time": "2026-04-06T14:59:59.000+08:00",
         "contest_time": "04:59:59.000",
@@ -81,7 +81,7 @@ def test_event_feed_lists_every_event_type_in_order(config, pta, snapshot):
     assert events[-5]["data"]["end_contest_time"] == "04:59:59.000"
 
 
-@pytest.mark.parametrize("status", ["WAITING", "PENDING", "JUDGING", "RUNNING"])
+@pytest.mark.parametrize("status", ["WAITING", "PENDING", "JUDGING", "COMPILING", "RUNNING"])
 def test_unjudged_submission_has_no_judgement(snapshot, status):
     events = build_event_feed(snapshot, ORGANIZATIONS, TEAMS, [_submission(status=status)])
 

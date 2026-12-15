@@ -1,0 +1,128 @@
+{
+  "examMemberByUserId": {
+    "1200000000000000001": {
+      "examId": "0",
+      "studentUserId": "1300000000000000001",
+      "userGroupId": "0",
+      "userId": "1200000000000000001"
+    },
+    "1200000000000000002": {
+      "examId": "0",
+      "studentUserId": "1300000000000000002",
+      "userGroupId": "0",
+      "userId": "1200000000000000002"
+    },
+    "1200000000000000003": {
+      "examId": "0",
+      "studentUserId": "1300000000000000003",
+      "userGroupId": "0",
+      "userId": "1200000000000000003"
+    }
+  },
+  "hasAfter": false,
+  "hasBefore": true,
+  "problemSetProblemById": {
+    "1100000000000000001": {
+      "hideFromExaminee": false,
+      "id": "1100000000000000001",
+      "indexInProblemPool": 1,
+      "label": "",
+      "problemPoolCompositionCount": 0,
+      "problemPoolIndex": 12,
+      "score": 25,
+      "title": "",
+      "type": "PROGRAMMING"
+    },
+    "1100000000000000002": {
+      "hideFromExaminee": false,
+      "id": "1100000000000000002",
+      "indexInProblemPool": 1,
+      "label": "",
+      "problemPoolCompositionCount": 0,
+      "problemPoolIndex": 7,
+      "score": 20,
+      "title": "",
+      "type": "PROGRAMMING"
+    }
+  },
+  "showDetailBySubmissionId": {
+    "1500000000000000007": true,
+    "1500000000000000008": true,
+    "1500000000000000009": true
+  },
+  "studentUserById": {
+    "1300000000000000001": {
+      "id": "1300000000000000001",
+      "name": "学生甲",
+      "studentNumber": "542600000001"
+    },
+    "1300000000000000002": {
+      "id": "1300000000000000002",
+      "name": "学生乙",
+      "studentNumber": "542600000002"
+    },
+    "1300000000000000003": {
+      "id": "1300000000000000003",
+      "name": "学生丙",
+      "studentNumber": "542600000003"
+    }
+  },
+  "submissions": [
+    {
+      "compiler": "GCC",
+      "id": "1500000000000000009",
+      "judgeAt": "2026-04-06T04:59:59Z",
+      "memory": 0,
+      "previewSubmission": false,
+      "problemSetProblemId": "1100000000000000001",
+      "problemType": "PROGRAMMING",
+      "score": 0,
+      "status": "COMPILE_ERROR",
+      "submitAt": "2026-04-06T04:59:59Z",
+      "time": 0,
+      "userId": "1200000000000000001"
+    },
+    {
+      "compiler": "GCC",
+      "id": "1500000000000000008",
+      "memory": 0,
+      "previewSubmission": false,
+      "problemSetProblemId": "1100000000000000002",
+      "problemType": "PROGRAMMING",
+      "score": 0,
+      "status": "PENDING",
+      "submitAt": "2026-04-06T04:59:59Z",
+      "time": 0,
+      "userId": "1200000000000000002"
+    },
+    {
+      "compiler": "GCC",
+      "id": "1500000000000000007",
+      "judgeAt": "2026-04-06T04:59:59Z",
+      "memory": 0,
+      "previewSubmission": true,
+      "problemSetProblemId": "1100000000000000002",
+      "problemType": "PROGRAMMING",
+      "score": 0,
+      "status": "COMPILE_ERROR",
+      "submitAt": "2026-04-06T04:59:59Z",
+      "time": 0,
+      "userId": "1200000000000000003"
+    }
+  ],
+  "total": 0,
+  "userById": {
+    "1200000000000000001": {
+      "id": "1200000000000000001",
+      "nickname": "用户甲"
+    },
+    "1200000000000000002": {
+      "id": "1200000000000000002",
+      "nickname": "学生乙"
+    },
+    "1200000000000000003": {
+      "id": "1200000000000000003",
+      "nickname": "学生丙"
+    }
+  }
+}

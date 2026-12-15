@@ -37,6 +37,7 @@ def test_numeric_and_padded_cells_become_trimmed_text(tmp_path):
 
 
 def test_blank_seat_leaves_location_out_of_team_json(config, tmp_path):
+    config.xcpcio.official_schools = ["某大学"]
     config.xcpcio.excel_path = str(
         write_sheet(
             tmp_path / "xcpc.xlsx",
@@ -107,6 +108,43 @@ def test_bad_rows_are_reported_together_by_sheet_row_number(tmp_path):
         "sheet 'template' row 4: 学号 is required",
         "sheet 'template' row 5: 姓名, 队伍名称 is required",
     ]
+
+
+@pytest.mark.parametrize(
+    ("read", "header", "rows", "error"),
+    [
+        (
+            read_gplt_roster,
+            GPLT_HEADER,
+            [
+                [1, 202501, "甲", "某大学", "队伍一"],
+                [2, 202501, "乙", "某大学", "队伍一"],
+                [1, 202502, "丙", "某大学", "队伍二"],
+            ],
+            "row 4: 学号 1 repeats row 2",
+        ),
+        (
+            read_xcpcio_roster,
+            XCPCIO_HEADER,
+            [["R1", 1, "t001", "队伍一", "某大学"], ["R1", 2, "t001", "队伍二", "某大学"]],
+            "row 3: 账号 t001 repeats row 2",
+        ),
+    ],
+)
+def test_a_repeated_id_is_reported_with_the_row_it_repeats(tmp_path, read, header, rows, error):
+    path = write_sheet(tmp_path / "roster.xlsx", header, rows)
+
+    with pytest.raises(RosterError, match=error):
+        read(path, "template")
+
+
+def test_an_official_school_without_a_team_is_an_error(config, tmp_path):
+    config.xcpcio.excel_path = str(
+        write_sheet(tmp_path / "xcpc.xlsx", XCPCIO_HEADER, [["R1", 1, "t001", "队伍一", "某大学"]])
+    )
+
+    with pytest.raises(ValueError, match=r"official_schools \['郑州轻工业大学'\] have no team"):
+        XCPCIOAdapter(config).get_teams()
 
 
 def test_trailing_blank_rows_are_skipped(tmp_path):

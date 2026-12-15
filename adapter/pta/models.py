@@ -1,4 +1,9 @@
+from dataclasses import dataclass
+
+import pendulum
 from pydantic import BaseModel, ConfigDict
+
+from adapter.timefmt import format_ms_to_time
 
 # PTA's web UI labels a problem without a custom label as `<type ordinal>-<problem pool index>`, e.g. "7-1".
 PROBLEM_TYPE_ORDINALS = {
@@ -51,24 +56,6 @@ class ProblemTypes(BaseModel):
     labels: list[Problem]
 
 
-class CommonRanking(BaseModel):
-    model_config = ConfigDict(extra="allow")
-
-    user: ExamUser
-    # PTA serializes scores as floats (e.g. 290.0); integral values validate as int.
-    totalScore: int
-    # Only problems the user submitted to; {} when the user has no submissions.
-    problemScoreByProblemSetProblemId: dict[str, int]
-
-
-class CommonRankings(BaseModel):
-    model_config = ConfigDict(extra="allow")
-
-    total: int
-    studentUserById: dict[str, StudentUser]
-    commonRankings: list[CommonRanking]
-
-
 class ProblemSetDetail(BaseModel):
     model_config = ConfigDict(extra="allow")
 
@@ -92,7 +79,10 @@ class Submission(BaseModel):
     problemSetProblemId: str
     submitAt: str
     status: str
+    # PTA serializes scores as floats (e.g. 20.0); integral values validate as int.
+    score: int
     compiler: str
+    previewSubmission: bool
 
 
 class Submissions(BaseModel):
@@ -100,5 +90,64 @@ class Submissions(BaseModel):
 
     submissions: list[Submission]
     hasBefore: bool
+    hasAfter: bool
     examMemberByUserId: dict[str, ExamUser]
     studentUserById: dict[str, StudentUser]
+
+
+class SubmissionDetail(BaseModel):
+    """`/api/submissions/<id>`: one submission with its owner."""
+
+    model_config = ConfigDict(extra="allow")
+
+    submission: Submission
+    studentUser: StudentUser
+
+
+@dataclass(frozen=True, slots=True)
+class SubmissionRecord:
+    """A submission joined to its student number, as the adapters consume it."""
+
+    id: str
+    student_number: str
+    problem_id: str
+    submitted_ms: int  # epoch milliseconds
+    status: str  # PTA's own status code
+    score: int
+    compiler: str
+
+    @classmethod
+    def from_wire(cls, submission: Submission, student_number: str) -> SubmissionRecord:
+        return cls(
+            id=submission.id,
+            student_number=student_number,
+            problem_id=submission.problemSetProblemId,
+            submitted_ms=round(pendulum.parse(submission.submitAt).timestamp() * 1000),
+            status=submission.status,
+            score=submission.score,
+            compiler=submission.compiler,
+        )
+
+    def ms_since(self, start_ms: int) -> int:
+        """Milliseconds from the contest start to this submission; one made before the start is an error."""
+        if self.submitted_ms < start_ms:
+            raise ValueError(
+                f"submission {self.id} was made at {format_ms_to_time(self.submitted_ms)}, "
+                f"before the contest started at {format_ms_to_time(start_ms)}"
+            )
+        return self.submitted_ms - start_ms
+
+
+@dataclass(frozen=True, slots=True)
+class SubmissionPage:
+    """Submissions fetched in one call, newest first.
+
+    `newest_id` and `oldest_id` are the cursor ids of the raw response, so they advance over preview
+    submissions that `submissions` leaves out.
+    """
+
+    submissions: list[SubmissionRecord]
+    newest_id: str | None
+    oldest_id: str | None
+    has_before: bool
+    has_after: bool

@@ -8,20 +8,20 @@ Transform PTA (pintia.cn) competition data into formats for GPLT and XCPCIO lead
 config.yaml ──┐
               ▼
 gplt/cli.py ───► gplt/adapter.py ───┬─► roster/ ◄── Excel rosters
-xcpcio/cli.py ─► xcpcio/adapter.py ─┴─► pta/client.py ◄── pintia.cn (3 retries, 15s timeout)
-       │
+xcpcio/cli.py ─► xcpcio/adapter.py ─┴─► pta/feed.py ─► pta/client.py ◄── pintia.cn (3 retries, 15s timeout)
+       │                                  (xcpcio-cdp reads pta/client.py directly)
        └─► output/gplt/*.json, output/xcpcio/*.json
            output/xcpcio/cdp/event-feed.ndjson, output/xcpcio/cdp/organizations
 ```
 
 ## Build & Development
 
-**Package manager:** `uv` (Python 3.13)
+**Package manager:** `uv` (Python 3.14)
 
 ```bash
 uv sync                    # Install dependencies
 uv run gplt-gen            # Generate static GPLT data (contest, students, teams)
-uv run gplt-sync           # Continuously sync GPLT rankings
+uv run gplt-sync           # Continuously sync GPLT submissions (run.json)
 uv run xcpcio-gen          # Generate static XCPCIO data (config, orgs, teams)
 uv run xcpcio-sync         # Continuously sync XCPCIO submissions
 uv run xcpcio-cdp          # Generate Contest Data Package (NDJSON event feed)

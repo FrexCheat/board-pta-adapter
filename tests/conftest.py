@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -16,13 +17,28 @@ class FakePTA:
 
     def __init__(self) -> None:
         self.routes: dict[tuple[str, frozenset[tuple[str, str]]], tuple[int, bytes]] = {}
+        self.requested: list[tuple[str, frozenset[tuple[str, str]]]] = []
 
-    def route(self, path: str, fixture: str, status: int = 200, **query) -> None:
-        key = (f"/problem-sets/{PROBLEM_SET_ID}{path}", _query_key(query))
-        self.routes[key] = (status, (FIXTURES / fixture).read_bytes())
+    def route(self, path: str, fixture: str, status: int = 200, root: bool = False, **query) -> None:
+        """Serve a recorded body at a problem-set path (or, with `root`, at a path under the API root)."""
+        self.route_body(path, (FIXTURES / fixture).read_bytes(), status, root, **query)
+
+    def route_body(self, path: str, body: bytes, status: int = 200, root: bool = False, **query) -> None:
+        prefix = "" if root else f"/problem-sets/{PROBLEM_SET_ID}"
+        self.routes[(f"{prefix}{path}", _query_key(query))] = (status, body)
+
+    @staticmethod
+    def load(fixture: str) -> dict:
+        """A recorded body as a dict, to route again with the few fields a test changes."""
+        return json.loads((FIXTURES / fixture).read_text(encoding="utf-8"))
+
+    def route_json(self, path: str, payload: dict, status: int = 200, root: bool = False, **query) -> None:
+        self.route_body(path, json.dumps(payload).encode(), status, root, **query)
 
     def get(self, url: str, params=None, timeout=None) -> requests.Response:
-        status, body = self.routes[(url.removeprefix(PTAClient.API_ROOT), _query_key(params or {}))]
+        key = (url.removeprefix(PTAClient.API_ROOT), _query_key(params or {}))
+        self.requested.append(key)
+        status, body = self.routes[key]
         response = requests.Response()
         response.status_code = status
         response._content = body
@@ -40,8 +56,8 @@ def config() -> Config:
     config = load_config(ROOT / "config.template.yaml")
     config.pta.problem_set_id = PROBLEM_SET_ID
     # The recorded XCPCIO problem set has two problems; the template lists twelve.
-    config.xcpcio.config.problem_id = config.xcpcio.config.problem_id[:2]
-    config.xcpcio.config.balloon_color = config.xcpcio.config.balloon_color[:2]
+    config.xcpcio.problem_id = config.xcpcio.problem_id[:2]
+    config.xcpcio.balloon_color = config.xcpcio.balloon_color[:2]
     return config
 
 

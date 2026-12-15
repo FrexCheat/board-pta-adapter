@@ -17,7 +17,7 @@ class GPLTRosterRow:
 
 # GPLT sheet: 学号, 队伍号, 姓名, 学校, 队伍名称, 学院, 班级 (column positions; header text is not checked).
 COLUMNS = (
-    Column("student_id", "学号", 0, required=True),
+    Column("student_id", "学号", 0, required=True, unique=True),
     Column("team_id", "队伍号", 1, required=True),
     Column("name", "姓名", 2, required=True),
     Column("school", "学校", 3, required=True),

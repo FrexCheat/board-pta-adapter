@@ -1,9 +1,30 @@
-from adapter.xcpcio.judging import JUDGEMENT_ID_BY_STATUS, JUDGEMENT_TYPES, LANGUAGE_IDS
+from adapter.timefmt import calc_ms_time_diff, format_ms_to_time
+from adapter.xcpcio.languages import LANGUAGE_IDS
 from adapter.xcpcio.models import Organization, Submission, Team
 from adapter.xcpcio.snapshot import ContestSnapshot
-from adapter.xcpcio.timefmt import calc_ms_time_diff, format_ms_to_time
 
 Event = dict
+
+# XCPCIO status → CDP judgement type; None while the submission is not judged yet.
+JUDGEMENT_ID_BY_STATUS = {
+    "WAITING": None,
+    "PENDING": None,
+    "JUDGING": None,
+    "COMPILING": None,
+    "RUNNING": None,
+    "ACCEPTED": "AC",
+    "WRONG_ANSWER": "WA",
+    "COMPILATION_ERROR": "CE",
+    "RUNTIME_ERROR": "RTE",
+    "TIME_LIMIT_EXCEEDED": "TLE",
+    "MEMORY_LIMIT_EXCEEDED": "MLE",
+    "OUTPUT_LIMIT_EXCEEDED": "OLE",
+    "PRESENTATION_ERROR": "PE",
+}
+# The judgement types the CDP declares, in declaration order.
+JUDGEMENT_TYPES = {
+    judgement_id: status for status, judgement_id in JUDGEMENT_ID_BY_STATUS.items() if judgement_id is not None
+}
 
 
 def build_event_feed(
@@ -42,7 +63,7 @@ def build_event_feed(
             "duration": calc_ms_time_diff(snapshot.start_ms, snapshot.end_ms),
             "scoreboard_type": "pass-fail",
             "scoreboard_freeze_duration": calc_ms_time_diff(0, snapshot.freeze_duration_ms),
-            "penalty_time": int(snapshot.penalty_seconds / 60),
+            "penalty_time": snapshot.penalty_seconds // 60,
         },
         snapshot.contest_id,
     )
@@ -66,13 +87,13 @@ def build_event_feed(
         emit(
             "problems",
             {
-                "id": problem.id,
+                "id": str(problem.id),
                 "name": problem.name,
                 "label": problem.label,
                 "ordinal": problem.ordinal,
-                "rgb": problem.color,
+                "rgb": problem.rgb,
             },
-            problem.id,
+            str(problem.id),
         )
 
     for group_id, name in snapshot.groups.items():
@@ -112,7 +133,7 @@ def build_event_feed(
             {
                 "id": submission.id,
                 "team_id": submission.team_id,
-                "problem_id": submission.problem_id,
+                "problem_id": str(submission.problem_id),
                 "language_id": submission.language,
                 "time": submitted_at,
                 "contest_time": contest_time,

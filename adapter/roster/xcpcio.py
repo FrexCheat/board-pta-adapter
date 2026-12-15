@@ -18,7 +18,7 @@ class XCPCIORosterRow:
 COLUMNS = (
     Column("room", "考场", 0),
     Column("seat", "座位号", 1),
-    Column("team_id", "账号", 2, required=True),
+    Column("team_id", "账号", 2, required=True, unique=True),
     Column("team_name", "队伍名称", 3, required=True),
     Column("school", "学校", 4, required=True),
     Column("member_1", "队员1", 5),

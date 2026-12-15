@@ -4,16 +4,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-board-pta-adapter transforms PTA (Programming Teaching Assistant, pintia.cn) competition data into formats for GPLT and XCPCIO leaderboard display systems. It fetches problem sets, submissions, and rankings from PTA's API and outputs JSON files consumed by these scoreboard frontends.
+board-pta-adapter transforms PTA (Programming Teaching Assistant, pintia.cn) competition data into formats for GPLT and XCPCIO leaderboard display systems. It fetches problem sets and submissions from PTA's API and outputs JSON files consumed by these scoreboard frontends. The GPLT board computes standings itself from `run.json` and `students.json`; the adapter publishes no ranking.
 
 ## Build & Development
 
-**Package manager:** `uv` (Python 3.13, hatchling build backend)
+**Package manager:** `uv` (Python 3.14, hatchling build backend)
 
 ```bash
 uv sync                    # Install dependencies
 uv run gplt-gen            # Generate static GPLT data (contest, students, teams)
-uv run gplt-sync           # Continuously sync GPLT rankings
+uv run gplt-sync           # Continuously sync GPLT submissions (run.json)
 uv run xcpcio-gen          # Generate static XCPCIO data (config, orgs, teams)
 uv run xcpcio-sync         # Continuously sync XCPCIO submissions
 uv run xcpcio-cdp          # Generate Contest Data Package (NDJSON event feed)
@@ -29,7 +29,7 @@ Line length is 120 characters (configured in pyproject.toml).
 
 **Tests:**
 ```bash
-uv run pytest              # Offline: PTA responses are anonymized recordings under tests/fixtures/
+uv run pytest              # Offline: PTA responses are anonymized recordings under tests/fixtures/ (see its README)
 ```
 
 ## Configuration
@@ -37,8 +37,13 @@ uv run pytest              # Offline: PTA responses are anonymized recordings un
 Copy `config.template.yaml` to `config.yaml` before running. Key fields:
 - `pta.pta_session` — PTA session cookie for API auth
 - `pta.problem_set_id` — target problem set on PTA
-- `sync_interval` — polling interval in seconds (default 15)
-- `gplt`/`xcpcio` sections — output dirs, Excel template paths, contest parameters
+- `pta.request_interval` — seconds between two PTA requests, paging included (default 0.5)
+- `pta.refresh_batch` — unjudged submissions re-read per sync cycle (default 30); 0 needs a `full_resync_interval` above 0
+- `sync_interval` — polling interval in seconds, above 0
+- `full_resync_interval` — seconds between full re-reads of all submissions, to catch rejudged ones; 0 turns it off (default 600)
+- `gplt`/`xcpcio` sections — output dirs, Excel template paths, contest parameters. Each command needs only its own section; `pta` and `sync_interval` are always required
+- `xcpcio` holds the keys the adapter reads (`contest_name`, `start_time`, `end_time`, `penalty`, `frozen_time`, `problem_id`, `balloon_color`, `group`) at its top level; `xcpcio.config` holds the rest of the board's config.json
+- The whole file is checked on load, before a command does anything else. The load fails on a key no model declares (a typo), an `end_time` not after its `start_time`, a `frozen_time` outside 0 to the contest's length, a negative `penalty` or one that is not whole minutes, more than 26 or repeated `problem_id`s, a `background_color` that is not `#rrggbb`, an `unfrozen_path` that is `output_dir` itself or outside it, or an `xcpcio.config` setting a key the adapter writes
 
 ## Architecture
 
@@ -46,31 +51,46 @@ Copy `config.template.yaml` to `config.yaml` before running. Key fields:
 config.yaml ──┐
               ▼
 gplt/cli.py ───► gplt/adapter.py ───┬─► roster/ ◄── Excel rosters
-xcpcio/cli.py ─► xcpcio/adapter.py ─┴─► pta/client.py ◄── pintia.cn (3 retries, 15s timeout)
-       │
+xcpcio/cli.py ─► xcpcio/adapter.py ─┴─► pta/feed.py ─► pta/client.py ◄── pintia.cn (3 retries, 15s timeout)
+       │                                  (xcpcio-cdp reads pta/client.py directly)
        └─► output/gplt/*.json, output/xcpcio/*.json
            output/xcpcio/cdp/event-feed.ndjson, output/xcpcio/cdp/organizations
 ```
 
 **Source layout (`adapter/`):**
-- `config.py` — Pydantic config models (`Config`) and the YAML loader `load_config`
-- `jsonio.py` — `write_json` shared by both CLIs
-- `pta/` — `client.py` (`PTAClient`, `PTAClientError`), `models.py` (API responses)
+- `config.py` — Pydantic config models (`Config`, `ContestClock`) and the YAML loader `load_config`
+- `jsonio.py` — `write_json` shared by both CLIs; writes a temporary file, then renames it over the target
+- `judging.py` — PTA status → XCPCIO status table (`to_status`, XCPCIO only: GPLT writes PTA's own status) and `is_terminal` (used by the feed, so by both boards)
+- `timefmt.py` — the contest time zone (`CONTEST_TIMEZONE`), millisecond timestamp and duration formatting
+- `pta/` — `client.py` (`PTAClient`, `PTAClientError`, `PTAFatalError`: paging, pacing, retries), `feed.py` (`SubmissionFeed`: incremental state), `models.py` (API responses and `SubmissionRecord`)
 - `roster/` — Excel input: `read_gplt_roster`, `read_xcpcio_roster`, `RosterError`
 - `gplt/` — `cli.py` (entry points, own `_build_runtime()`), `adapter.py` (`GPLTAdapter`), `models.py` (output schemas)
-- `xcpcio/` — `cli.py` (entry points, own `_build_runtime()`; `cdp` only writes files), `adapter.py` (`XCPCIOAdapter`), `snapshot.py` (`ContestSnapshot`: clock and problems, built once per run), `cdp.py` (`build_event_feed`), `judging.py` (PTA status/compiler tables), `models.py`, `timefmt.py`
+- `xcpcio/` — `cli.py` (entry points, own `_build_runtime()`; `cdp` only writes files), `adapter.py` (`XCPCIOAdapter`), `snapshot.py` (`ContestSnapshot`: clock and problems, built once per run), `cdp.py` (`build_event_feed`, judgement-type table), `languages.py` (PTA compiler → language), `models.py`
 
 **Error handling:**
 - One-shot commands (`generate`, `cdp`): no try/except — failures crash with a natural traceback
-- Long-running loops (`synchronize`): catch `PTAClientError` to retry on network/API failures; all other exceptions crash the process
+- Long-running loops (`synchronize`): catch `PTAClientError` (network errors, timeouts, HTTP 5xx and 429, non-JSON bodies) to retry next cycle; all other exceptions crash the process, `PTAFatalError` (any other HTTP 4xx, e.g. an expired `PTASession`, or a 404 re-reading a submission, which PTA does not delete) included, because retrying cannot help
+- `PTAClient` and `SubmissionFeed` do no I/O when constructed
+- Unexpected input stops the run rather than being patched over: config.yaml is checked on load, rosters and PTA's problem list before any file is written, a submission made before `start_time` raises `ValueError` (the sync loops crash on it too), and so does one for a problem the contest does not list. No time is ever negative: `calc_ms_time_diff` rejects a negative duration
+
+**Submission sync:**
+- `SubmissionFeed.poll()` reads the full list on the first call, then only submissions newer than the newest one seen (`after` cursor), then re-reads up to `pta.refresh_batch` submissions PTA had not finished judging (`/api/submissions/<id>`), the longest-unread first. A re-read that fails with `PTAClientError` ends that cycle's re-reads and goes to the back of the queue; the cycle still writes its files
+- Not finished: `WAITING`, `PENDING`, `JUDGING`, `COMPILING`, `RUNNING`. A status `judging.py` does not know counts as finished and is logged once as a warning
+- Every `full_resync_interval` seconds the full list replaces the state, which corrects rejudged submissions; a failed resync keeps the old state. State is in memory only, so a restart reads everything again
+- PTA lists newest first, serves at most 200 per page (more is silently cut to 100) and needs `Accept: application/json` (it answers protobuf otherwise); `before`/`after` take any submission id
+- Preview submissions (`previewSubmission`) are not contest entries and never leave the client; their ids still move the cursor
+- `xcpcio-cdp` reads the full list once and does not use the feed
 
 **Data conventions:**
 - Organization IDs are the first 8 chars of the MD5 hash of the school name
-- XCPCIO `start_time`/`end_time` in config.yaml are written as `YYYY-MM-DD HH:mm:ss` (Asia/Shanghai unless an offset is given); outputs use millisecond timestamps. config.yaml is the contest's only clock — PTA's own start/end are not used
-- Frozen scoreboard: submissions after freeze time are marked "FROZEN"; the unfrozen variant omits this
-- Team group classification is driven by `xcpcio.official_schools` in config
-- PTA language/status codes are mapped to XCPCIO equivalents (e.g., `GXX` → `CPP`, `WRONG_ANSWER` → `WA`); in the CDP, submissions not judged yet get a `submissions` event but no `judgements` event
-- GPLT ranks are positional across pages; PTA's own `rank` field is not used
-- Roster columns are read by position (header text is not checked); a row missing a required cell fails the read, listing every bad row
+- `start_time`/`end_time` of the `gplt` and `xcpcio` sections in config.yaml are written as `YYYY-MM-DD HH:mm:ss` (Asia/Shanghai unless an offset is given); outputs use millisecond timestamps. config.yaml is the contest's only clock — PTA's own start/end are not used
+- GPLT `run.json` lists every submission as `{id, student_id, problem_id, timestamp, status, score}`: one student's own submission, PTA's own `status` and `score` (the board scores a student's problem by their best `score`), `timestamp` in milliseconds since `gplt.start_time`. A submission before the start is an error; later ones are kept, not clipped to the contest window. `student_id` matches `students.json`, whose rows carry the team
+- GPLT `contest.json` carries `start_time` and `end_time` in milliseconds
+- XCPCIO `config.json` is the `xcpcio` section's board keys (`contest_name`, `start_time` and `end_time` in milliseconds, `penalty`, `frozen_time`, `problem_id`, `balloon_color`, `group`), then `xcpcio.config` as written (`options`, `medal` and so on, all optional), with `options.submission_timestamp_unit: millisecond` added. `xcpcio.config` may set none of these itself. `group` must name `official` and `unofficial`
+- Frozen scoreboard: submissions after freeze time are marked "FROZEN" when the file is written; the unfrozen variant omits this
+- Team group classification is driven by `xcpcio.official_schools` in config; every school it lists needs a team in the roster
+- PTA language/status codes are mapped to XCPCIO equivalents (e.g., `GXX` → `CPP`, `PARTIAL_ACCEPTED` → `WRONG_ANSWER`); in the CDP, submissions not judged yet get a `submissions` event but no `judgements` event
+- CDP problems: `id` is the run.json problem index as a string, `label` is A, B, … in `problemPoolIndex` order (PTA's own label is not read), `rgb` is the problem's `background_color`
+- Roster columns are read by position (header text is not checked); a row missing a required cell, or repeating a GPLT 学号 or an XCPCIO 账号, fails the read, listing every bad row
 - A team's XCPCIO `location` is `<room>-<seat>` only when both cells are filled; otherwise the field is omitted
 - Every command except `xcpcio-gen` (offline) probes PTA on start-up

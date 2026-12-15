@@ -1,13 +1,21 @@
+from datetime import timedelta
+
 import pytest
 
+from adapter.pta.models import SubmissionRecord
 from adapter.xcpcio.adapter import XCPCIOAdapter
 
 
-def test_submissions_page_until_has_before_is_false(config, pta):
-    config.xcpcio.config.frozen_time = 3600  # freeze at 06:00Z, one hour before the 07:00Z end
+def _route_submissions(pta) -> None:
     pta.route("/problem-types", "xcpc/problem_types.json")
     pta.route("/submissions", "xcpc/submissions_page0.json", limit=200, filter="{}")
     pta.route("/submissions", "xcpc/submissions_page1.json", before="1500000000000000002", limit=200, filter="{}")
+    pta.route("/submissions", "pta/submissions_after_empty.json", after="1500000000000000003", limit=200, filter="{}")
+
+
+def test_submissions_are_read_in_full_then_kept_current(config, pta):
+    config.xcpcio.frozen_time = 3600  # freeze at 06:00Z, one hour before the 07:00Z end
+    _route_submissions(pta)
 
     adapter = XCPCIOAdapter(config)
     submissions, submissions_unfrozen = adapter.get_submissions(adapter.get_snapshot())
@@ -46,23 +54,53 @@ def test_submissions_page_until_has_before_is_false(config, pta):
 
 
 def test_snapshot_derives_problems_and_freeze_from_config_clock(config, pta):
-    config.xcpcio.config.frozen_time = 3600
+    config.xcpcio.frozen_time = 3600
     pta.route("/problem-types", "xcpc/problem_types.json")
 
     snapshot = XCPCIOAdapter(config).get_snapshot()
 
     assert snapshot.start_ms == 1_775_440_800_000  # 2026-04-06 10:00 Asia/Shanghai
     assert snapshot.freeze_ms == 1_775_458_800_000 - 3_600_000
-    assert [(p.id, p.ordinal, p.label, p.color) for p in snapshot.problems.values()] == [
-        (0, 1, "A", config.xcpcio.config.balloon_color[0]),
-        (1, 2, "B", config.xcpcio.config.balloon_color[1]),
+    assert [(p.id, p.ordinal, p.label, p.rgb) for p in snapshot.problems.values()] == [
+        (0, 1, "A", "#e25b2e"),
+        (1, 2, "B", "#f8b7bd"),
     ]
 
 
+def test_cdp_labels_follow_the_problem_pool_order_not_pta_labels(config, pta):
+    problem_types = pta.load("xcpc/problem_types.json")
+    first, second = problem_types["labels"]
+    problem_types["labels"] = [{**second, "label": "7-2"}, {**first, "label": ""}]  # out of pool order
+    pta.route_json("/problem-types", problem_types)
+
+    snapshot = XCPCIOAdapter(config).get_snapshot()
+
+    assert [(p.ordinal, p.label) for p in snapshot.problems.values()] == [(1, "A"), (2, "B")]
+
+
 def test_snapshot_rejects_pta_problems_the_config_does_not_list(config, pta):
-    config.xcpcio.config.problem_id = config.xcpcio.config.problem_id[:1]
-    config.xcpcio.config.balloon_color = config.xcpcio.config.balloon_color[:1]
+    config.xcpcio.problem_id = config.xcpcio.problem_id[:1]
+    config.xcpcio.balloon_color = config.xcpcio.balloon_color[:1]
     pta.route("/problem-types", "xcpc/problem_types.json")
 
     with pytest.raises(ValueError, match=r"pool indexes \[1, 2\] do not match .* 1 problems"):
         XCPCIOAdapter(config).get_snapshot()
+
+
+def test_a_submission_before_the_start_is_an_error(config, pta):
+    config.xcpcio.start_time += timedelta(minutes=5)  # submission ...01 came at 10:01:28
+    _route_submissions(pta)
+    adapter = XCPCIOAdapter(config)
+
+    with pytest.raises(ValueError, match=r"submission 1500000000000000001 was made at 2026-04-06T10:01:28\.000\+08:00"):
+        adapter.get_submissions(adapter.get_snapshot())
+
+
+def test_a_submission_for_an_unlisted_problem_is_an_error(config, pta):
+    pta.route("/problem-types", "xcpc/problem_types.json")
+    adapter = XCPCIOAdapter(config)
+    snapshot = adapter.get_snapshot()
+    record = SubmissionRecord("s1", "team001", "9999", snapshot.start_ms, "ACCEPTED", 100, "GXX")
+
+    with pytest.raises(ValueError, match="submission s1 is for problem 9999"):
+        adapter._submission(record, snapshot)

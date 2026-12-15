@@ -1,3 +1,4 @@
+import string
 from dataclasses import dataclass
 
 from adapter.config import Config
@@ -6,11 +7,11 @@ from adapter.pta.models import ProblemTypes
 
 @dataclass(frozen=True)
 class SnapshotProblem:
-    id: int  # problem pool index − 1, the id run.json and the CDP use
+    id: int  # problem pool index - 1, the id run.json uses; the CDP writes it as a string
     ordinal: int
     name: str
-    label: str
-    color: dict
+    label: str  # A, B, ... in problem pool order
+    rgb: str  # the balloon's background color, #rrggbb
 
 
 @dataclass(frozen=True)
@@ -25,11 +26,11 @@ class ContestSnapshot:
     freeze_duration_ms: int
     penalty_seconds: int
     groups: dict[str, str]
-    problems: dict[str, SnapshotProblem]  # by PTA problem id, in PTA's order
+    problems: dict[str, SnapshotProblem]  # by PTA problem id, in problem pool order
 
 
 def build_snapshot(config: Config, problem_types: ProblemTypes) -> ContestSnapshot:
-    contest = config.xcpcio.config
+    contest = config.require_xcpcio()
     pool_indexes = sorted(problem.problemPoolIndex for problem in problem_types.labels)
     expected = list(range(1, len(contest.problem_id) + 1))
     if pool_indexes != expected:
@@ -53,9 +54,9 @@ def build_snapshot(config: Config, problem_types: ProblemTypes) -> ContestSnapsh
                 id=problem.problemPoolIndex - 1,
                 ordinal=problem.problemPoolIndex,
                 name=problem.title,
-                label=problem.display_label,
-                color=contest.balloon_color[problem.problemPoolIndex - 1],
+                label=string.ascii_uppercase[problem.problemPoolIndex - 1],
+                rgb=contest.balloon_color[problem.problemPoolIndex - 1].background_color,
             )
-            for problem in problem_types.labels
+            for problem in sorted(problem_types.labels, key=lambda problem: problem.problemPoolIndex)
         },
     )

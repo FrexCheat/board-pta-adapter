@@ -1,25 +1,29 @@
-import os
 import string
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 from adapter.timefmt import CONTEST_TIMEZONE
 
-# config.json keys the adapter writes from the `xcpcio` section's own keys; `xcpcio.config` carries the rest.
-BOARD_KEYS = (
+OWNED_KEYS = (
     "contest_name",
     "start_time",
     "end_time",
     "penalty",
     "frozen_time",
+    "problems",
+    "group",
+    "freeze_time",
     "problem_id",
     "balloon_color",
-    "group",
 )
+
+# Directories of output_dir that xcpcio-cdp writes or reads, so the unfrozen board cannot use them.
+CDP_DIRECTORIES = ("cdp", "logos")
+
 # run.json timestamps are milliseconds; config.json tells the board so.
 SUBMISSION_TIMESTAMP_UNIT = "millisecond"
 
@@ -81,40 +85,38 @@ class GPLTConfig(ContestClock):
     standard_2: int = Field(ge=0)
 
 
-class BalloonColor(Section):
-    color: str
-    background_color: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")  # the CDP writes it as the problem's rgb
+HexColor = Annotated[str, StringConstraints(pattern=r"^#[0-9A-Fa-f]{6}$")]
 
 
 class XCPCIOConfig(ContestClock):
     """The XCPCIO board: where its files go, and the contest as the adapter reads it.
 
-    The board's config.json is `BOARD_KEYS` taken from this section, contest times in milliseconds, then `config`
-    as written, with `options.submission_timestamp_unit` added.
+    The board's config.json is this section's own keys (contest times in milliseconds, `problems` derived from
+    `balloon_color`), then `extend` as written, with `submission_timestamp_unit` added to `options`.
     """
 
     output_dir: str
     excel_path: str
     sheet_name: str
     contest_path: str
-    unfrozen_path: str  # the unfrozen board's directory, inside output_dir
-    official_schools: list[str] = Field(default_factory=list)
+    unfrozen_prefix: str
+    official_schools: list[str]
     contest_name: str
     start_time: datetime
     end_time: datetime
-    penalty: int = Field(ge=0)  # seconds, in whole minutes
-    frozen_time: int = Field(ge=0)  # seconds before the end
-    problem_id: list[str] = Field(min_length=1)
-    balloon_color: list[BalloonColor]
+    penalty: int = Field(ge=0)
+    frozen_time: int = Field(ge=0)
+    balloon_color: list[HexColor] = Field(min_length=1)
     group: dict[str, str]
-    config: dict[str, Any] = Field(default_factory=dict)  # the rest of config.json, which the adapter never reads
+    extend: dict[str, Any] = Field(default_factory=dict)
 
-    @field_validator("unfrozen_path")
+    @field_validator("unfrozen_prefix")
     @classmethod
     def _unfrozen_board_has_its_own_directory(cls, value: str) -> str:
-        parts = Path(os.path.normpath(value)).parts
-        if not parts or Path(value).is_absolute() or parts[0] == "..":
-            raise ValueError("must name a directory inside output_dir, apart from the frozen board's files")
+        if value in {"", ".", ".."} or "/" in value or "\\" in value:
+            raise ValueError("must be the name of one directory inside output_dir, not a path")
+        if value in CDP_DIRECTORIES:
+            raise ValueError(f"'{value}' is a directory xcpcio-cdp uses inside output_dir")
         return value
 
     @field_validator("penalty")
@@ -124,22 +126,19 @@ class XCPCIOConfig(ContestClock):
             raise ValueError(f"{value} seconds is not a whole number of minutes, which the CDP's penalty_time counts")
         return value
 
-    @field_validator("problem_id")
+    @field_validator("balloon_color")
     @classmethod
-    def _problems_fit_the_cdp_labels(cls, value: list[str]) -> list[str]:
+    def _problems_fit_the_labels(cls, value: list[str]) -> list[str]:
         if len(value) > len(string.ascii_uppercase):
-            raise ValueError(f"lists {len(value)} problems; the CDP labels them A to Z, so 26 at most")
-        repeated = sorted({problem for problem in value if value.count(problem) > 1})
-        if repeated:
-            raise ValueError(f"lists {repeated} more than once")
+            raise ValueError(f"lists {len(value)} problems; they are labelled A to Z, so 26 at most")
         return value
 
-    @field_validator("config")
+    @field_validator("extend")
     @classmethod
-    def _config_leaves_the_adapter_keys_alone(cls, value: dict[str, Any]) -> dict[str, Any]:
-        owned = [key for key in BOARD_KEYS if key in value]
+    def _extend_leaves_the_adapter_keys_alone(cls, value: dict[str, Any]) -> dict[str, Any]:
+        owned = [key for key in OWNED_KEYS if key in value]
         if owned:
-            raise ValueError(f"sets {owned}, which belong to the xcpcio section itself")
+            raise ValueError(f"sets {owned}, which the adapter reads or derives from the xcpcio section's own keys")
         options = value.get("options", {})
         if not isinstance(options, dict):
             raise ValueError("options must be a mapping")  # noqa: TRY004
@@ -148,14 +147,6 @@ class XCPCIOConfig(ContestClock):
                 f"sets options.submission_timestamp_unit; the adapter writes '{SUBMISSION_TIMESTAMP_UNIT}'"
             )
         return value
-
-    @model_validator(mode="after")
-    def _problem_lists_match(self):
-        if len(self.problem_id) != len(self.balloon_color):
-            raise ValueError(
-                f"problem_id lists {len(self.problem_id)} problems but balloon_color lists {len(self.balloon_color)}"
-            )
-        return self
 
     @model_validator(mode="after")
     def _groups_cover_team_kinds(self):
@@ -172,13 +163,26 @@ class XCPCIOConfig(ContestClock):
             )
         return self
 
+    def board_problems(self) -> list[dict]:
+        """The problems as config.json lists them: the pool index - 1 as id, then A, B, ... as label."""
+        return [
+            {"id": str(index), "label": string.ascii_uppercase[index], "balloon_color": {"background_color": color}}
+            for index, color in enumerate(self.balloon_color)
+        ]
+
     def board_config(self) -> dict:
         """The payload of the board's config.json."""
-        payload = self.model_dump(include=set(BOARD_KEYS))
-        payload["start_time"] = self.start_ms
-        payload["end_time"] = self.end_ms
-        payload.update(self.config)
-        payload["options"] = {**self.config.get("options", {}), "submission_timestamp_unit": SUBMISSION_TIMESTAMP_UNIT}
+        payload = {
+            "contest_name": self.contest_name,
+            "start_time": self.start_ms,
+            "end_time": self.end_ms,
+            "penalty": self.penalty,
+            "frozen_time": self.frozen_time,
+            "problems": self.board_problems(),
+            "group": dict(self.group),
+            **self.extend,
+        }
+        payload["options"] = {**payload.pop("options", {}), "submission_timestamp_unit": SUBMISSION_TIMESTAMP_UNIT}
         return payload
 
 

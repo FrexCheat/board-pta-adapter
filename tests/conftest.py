@@ -56,7 +56,6 @@ def config() -> Config:
     config = load_config(ROOT / "config.template.yaml")
     config.pta.problem_set_id = PROBLEM_SET_ID
     # The recorded XCPCIO problem set has two problems; the template lists twelve.
-    config.xcpcio.problem_id = config.xcpcio.problem_id[:2]
     config.xcpcio.balloon_color = config.xcpcio.balloon_color[:2]
     return config
 

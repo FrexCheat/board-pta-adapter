@@ -87,13 +87,13 @@ def build_event_feed(
         emit(
             "problems",
             {
-                "id": str(problem.id),
+                "id": problem.id,
                 "name": problem.name,
                 "label": problem.label,
                 "ordinal": problem.ordinal,
                 "rgb": problem.rgb,
             },
-            str(problem.id),
+            problem.id,
         )
 
     for group_id, name in snapshot.groups.items():
@@ -133,7 +133,7 @@ def build_event_feed(
             {
                 "id": submission.id,
                 "team_id": submission.team_id,
-                "problem_id": str(submission.problem_id),
+                "problem_id": submission.problem_id,
                 "language_id": submission.language,
                 "time": submitted_at,
                 "contest_time": contest_time,

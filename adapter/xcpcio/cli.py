@@ -23,9 +23,9 @@ def _build_runtime(*, verify_pta: bool = True):
     return config, adapter, output_dir
 
 
-def _write_to_both(output_dir: Path, unfrozen_path: str, filename: str, data) -> None:
+def _write_to_both(output_dir: Path, unfrozen_prefix: str, filename: str, data) -> None:
     write_json(output_dir / filename, data)
-    write_json(output_dir / unfrozen_path / filename, data)
+    write_json(output_dir / unfrozen_prefix / filename, data)
 
 
 def _write_cdp_package(output_dir: Path, events: list[Event], organizations: list[Organization]) -> None:
@@ -58,7 +58,7 @@ def generate() -> None:
     }
     for filename, data in files.items():
         logger.info("generating {}...", filename)
-        _write_to_both(output_dir, settings.unfrozen_path, filename, data)
+        _write_to_both(output_dir, settings.unfrozen_prefix, filename, data)
 
     logger.success("===> static data generated successfully.")
 
@@ -66,7 +66,7 @@ def generate() -> None:
 def synchronize() -> None:
     logger.info("===> starting to synchronize submissions data...")
     config, adapter, output_dir = _build_runtime()
-    unfrozen = config.xcpcio.unfrozen_path
+    unfrozen = config.xcpcio.unfrozen_prefix
     snapshot = adapter.get_snapshot()  # once per run, like the config it is built from
     while True:
         try:

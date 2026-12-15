@@ -32,7 +32,7 @@ class Team(BaseModel):
 class Submission(BaseModel):
     id: str
     team_id: str
-    problem_id: int
+    problem_id: str  # the run.json problem index: problem pool index - 1
     timestamp: int
     status: str
     language: str

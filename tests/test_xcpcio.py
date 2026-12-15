@@ -24,7 +24,7 @@ def test_submissions_are_read_in_full_then_kept_current(config, pta):
         {
             "id": "1500000000000000003",
             "team_id": "team001",
-            "problem_id": 1,
+            "problem_id": "1",
             "timestamp": 17_999_000,
             "status": "WRONG_ANSWER",
             "language": "CPP",
@@ -32,7 +32,7 @@ def test_submissions_are_read_in_full_then_kept_current(config, pta):
         {
             "id": "1500000000000000002",
             "team_id": "team002",
-            "problem_id": 0,
+            "problem_id": "0",
             "timestamp": 10_800_000,
             "status": "ACCEPTED",
             "language": "PYTHON",
@@ -40,7 +40,7 @@ def test_submissions_are_read_in_full_then_kept_current(config, pta):
         {
             "id": "1500000000000000001",
             "team_id": "team001",
-            "problem_id": 0,
+            "problem_id": "0",
             "timestamp": 88_000,
             "status": "COMPILATION_ERROR",
             "language": "C",
@@ -62,8 +62,8 @@ def test_snapshot_derives_problems_and_freeze_from_config_clock(config, pta):
     assert snapshot.start_ms == 1_775_440_800_000  # 2026-04-06 10:00 Asia/Shanghai
     assert snapshot.freeze_ms == 1_775_458_800_000 - 3_600_000
     assert [(p.id, p.ordinal, p.label, p.rgb) for p in snapshot.problems.values()] == [
-        (0, 1, "A", "#e25b2e"),
-        (1, 2, "B", "#f8b7bd"),
+        ("0", 1, "A", "#e25b2e"),
+        ("1", 2, "B", "#f8b7bd"),
     ]
 
 
@@ -79,11 +79,10 @@ def test_cdp_labels_follow_the_problem_pool_order_not_pta_labels(config, pta):
 
 
 def test_snapshot_rejects_pta_problems_the_config_does_not_list(config, pta):
-    config.xcpcio.problem_id = config.xcpcio.problem_id[:1]
     config.xcpcio.balloon_color = config.xcpcio.balloon_color[:1]
     pta.route("/problem-types", "xcpc/problem_types.json")
 
-    with pytest.raises(ValueError, match=r"pool indexes \[1, 2\] do not match .* 1 problems"):
+    with pytest.raises(ValueError, match=r"pool indexes \[1, 2\] do not match balloon_color, which lists 1 problems"):
         XCPCIOAdapter(config).get_snapshot()
 
 

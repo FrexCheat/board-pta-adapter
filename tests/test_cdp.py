@@ -19,7 +19,7 @@ TEAMS = [Team(id="team001", name="Team", organization_id="a6b83b4d", group=["off
 
 
 def _submission(status="ACCEPTED", language="CPP", id="s1"):
-    return Submission(id=id, team_id="team001", problem_id=0, timestamp=88_000, status=status, language=language)
+    return Submission(id=id, team_id="team001", problem_id="0", timestamp=88_000, status=status, language=language)
 
 
 def _types(events):

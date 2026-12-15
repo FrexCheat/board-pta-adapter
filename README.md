@@ -10,7 +10,7 @@ config.yaml ──┐
 gplt/cli.py ───► gplt/adapter.py ───┬─► roster/ ◄── Excel rosters
 xcpcio/cli.py ─► xcpcio/adapter.py ─┴─► pta/feed.py ─► pta/client.py ◄── pintia.cn (3 retries, 15s timeout)
        │                                  (xcpcio-cdp reads pta/client.py directly)
-       └─► output/gplt/*.json, output/xcpcio/*.json
+       └─► output/gplt/*.json, output/xcpcio/*.json, output/xcpcio/<unfrozen_prefix>/*.json
            output/xcpcio/cdp/event-feed.ndjson, output/xcpcio/cdp/organizations
 ```
 

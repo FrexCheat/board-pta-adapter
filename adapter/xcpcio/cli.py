@@ -89,8 +89,11 @@ def cdp() -> None:
 
     problems = adapter.get_problems()
     organizations = adapter.get_organizations()
+    languages = adapter.get_languages()
     submissions = adapter.get_all_submissions(problems)
-    events = build_event_feed(config, list(problems.values()), organizations, adapter.get_teams(), submissions)
+    events = build_event_feed(
+        config, list(problems.values()), organizations, adapter.get_teams(), languages, submissions
+    )
     _write_cdp_package(output_dir, events, organizations)
 
     logger.success("===> contest data package generated successfully.")

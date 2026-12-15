@@ -2,8 +2,25 @@ from datetime import timedelta
 
 import pytest
 
-from adapter.pta.models import SubmissionRecord
+from adapter.pta.models import UNKNOWN, SubmissionRecord
 from adapter.xcpcio.adapter import XCPCIOAdapter
+from adapter.xcpcio.models import Submission
+
+
+@pytest.mark.parametrize(
+    ("pta_status", "status"),
+    [
+        ("ACCEPTED", "ACCEPTED"),
+        ("COMPILE_ERROR", "COMPILATION_ERROR"),
+        ("SEGMENTATION_FAULT", "RUNTIME_ERROR"),
+        ("PARTIAL_ACCEPTED", "WRONG_ANSWER"),
+        ("MULTIPLE_ERROR", "WRONG_ANSWER"),
+        ("COMPILING", "COMPILING"),
+        ("SOMETHING_NEW", UNKNOWN),
+    ],
+)
+def test_pta_status_maps_to_the_board_status(pta_status, status):
+    assert Submission.to_status(pta_status) == status
 
 
 def _route_submissions(pta) -> None:
@@ -27,7 +44,7 @@ def test_submissions_are_read_in_full_then_kept_current(config, pta):
             "problem_id": "1",
             "timestamp": 17_999_000,
             "status": "WRONG_ANSWER",
-            "language": "CPP",
+            "language": "GXX",
         },
         {
             "id": "1500000000000000002",
@@ -35,7 +52,7 @@ def test_submissions_are_read_in_full_then_kept_current(config, pta):
             "problem_id": "0",
             "timestamp": 10_800_000,
             "status": "ACCEPTED",
-            "language": "PYTHON",
+            "language": "PYPY3",
         },
         {
             "id": "1500000000000000001",
@@ -43,7 +60,7 @@ def test_submissions_are_read_in_full_then_kept_current(config, pta):
             "problem_id": "0",
             "timestamp": 88_000,
             "status": "COMPILATION_ERROR",
-            "language": "C",
+            "language": "GCC",
         },
     ]
     assert [submission.model_dump() for submission in submissions_unfrozen] == expected
@@ -92,6 +109,12 @@ def test_cdp_labels_follow_the_problem_pool_order_not_pta_labels(config, pta):
     problems = adapter.get_problems()
 
     assert [(p.ordinal, p.label) for p in problems.values()] == [(1, "A"), (2, "B")]
+
+
+def test_languages_come_from_the_problem_set_compilers(config, pta):
+    pta.route("", "xcpc/problem_set.json")
+
+    assert XCPCIOAdapter(config).get_languages() == ["GCC", "GXX", "CLANGXX", "PYPY3", "JAVAC"]
 
 
 def test_get_problems_rejects_pta_problems_the_config_does_not_list(config, pta):

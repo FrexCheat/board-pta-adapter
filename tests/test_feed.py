@@ -1,7 +1,9 @@
 import pytest
+from loguru import logger
 
 from adapter.pta.client import PTAClient, PTAClientError
-from adapter.pta.feed import SubmissionFeed
+from adapter.pta.feed import NON_TERMINAL, SubmissionFeed, _warn_unknown, is_terminal
+from adapter.pta.models import STATUSES
 
 # The recorded GPLT scenario: page0 holds submissions 06 05 04, page1 holds 03 02 01, `after` holds 09 08 07.
 # 08 is unjudged (synthetic) and 07 is a preview submission (synthetic); the detail of 08 is its recorded result.
@@ -182,3 +184,26 @@ def test_failed_re_read_ends_the_batch_and_goes_to_the_back(config, pta, clock):
     assert ("08", "ACCEPTED", 20) in _summary(feed.poll())
     re_reads = [path for path, _ in pta.requested if path.startswith("/submissions/")]
     assert list(dict.fromkeys(re_reads)) == [f"/submissions/{ID(8)}", f"/submissions/{ID(9)}"]
+
+
+@pytest.mark.parametrize("pta_status", ["WAITING", "PENDING", "JUDGING", "COMPILING", "RUNNING"])
+def test_submission_without_a_result_is_not_terminal(pta_status):
+    assert not is_terminal(pta_status)
+
+
+@pytest.mark.parametrize("pta_status", sorted(set(STATUSES) - NON_TERMINAL))
+def test_judged_submission_status_is_terminal(pta_status):
+    assert is_terminal(pta_status)
+
+
+def test_unknown_status_is_terminal_and_warned_about_once():
+    _warn_unknown.cache_clear()
+    messages = []
+    sink = logger.add(lambda message: messages.append(message.record["message"]), level="WARNING")
+    try:
+        assert is_terminal("SOMETHING_NEW")
+        assert is_terminal("SOMETHING_NEW")
+    finally:
+        logger.remove(sink)
+
+    assert messages == ["unknown PTA submission status SOMETHING_NEW, treating it as final"]

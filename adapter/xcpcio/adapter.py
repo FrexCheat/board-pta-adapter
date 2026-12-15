@@ -3,12 +3,10 @@ import string
 from functools import cached_property
 
 from adapter.config import Config
-from adapter.judging import to_status
 from adapter.pta.client import PTAClient
 from adapter.pta.feed import SubmissionFeed
 from adapter.pta.models import SubmissionRecord
 from adapter.roster import XCPCIORosterRow, read_xcpcio_roster
-from adapter.xcpcio.languages import to_language
 from adapter.xcpcio.models import Image, Organization, Problem, Submission, Team
 
 
@@ -57,6 +55,10 @@ class XCPCIOAdapter:
             )
             for problem in ordered
         }
+
+    def get_languages(self) -> list[str]:
+        """The languages the problem set configures, in PTA compiler order."""
+        return self.pta_client.fetch_problem_set().problemSet.problemSetConfig.compilers
 
     def get_board_config(self) -> dict:
         """The board's config.json payload, its problems resolved from PTA."""
@@ -109,8 +111,8 @@ class XCPCIOAdapter:
             team_id=record.student_number,
             problem_id=problem.id,
             timestamp=record.ms_since(self.settings.start_ms),
-            status=to_status(record.status),
-            language=to_language(record.compiler),
+            status=Submission.to_status(record.status),
+            language=record.compiler,
         )
 
     def get_submissions(self, problems: dict[str, Problem]) -> tuple[list[Submission], list[Submission]]:

@@ -55,12 +55,11 @@ xcpcio/cli.py ─► xcpcio/adapter.py ─┴─► pta/feed.py ─► pta/clien
 
 **Source layout (`adapter/`):**
 - `config.py` — Pydantic config models (`Config`, `ContestClock`) and the YAML loader `load_config`
-- `judging.py` — PTA status → XCPCIO status table (`to_status`, XCPCIO only: GPLT writes PTA's own status) and `is_terminal` (used by the feed, so by both boards)
 - `utils.py` — `write_json` shared by both CLIs (writes a temporary file, then renames it over the target), the contest time zone (`CONTEST_TIMEZONE`), millisecond timestamp and duration formatting
-- `pta/` — `client.py` (`PTAClient`, `PTAClientError`, `PTAFatalError`: paging, pacing, retries; `fetch_problems` reads PTA problem metadata), `feed.py` (`SubmissionFeed`: incremental state), `models.py` (API responses and `SubmissionRecord`)
+- `pta/` — `client.py` (`PTAClient`, `PTAClientError`, `PTAFatalError`: paging, pacing, retries; `fetch_problems` reads PTA problem metadata), `feed.py` (`SubmissionFeed`: incremental state, `is_terminal` and warning on an unknown PTA status), `models.py` (API responses, `SubmissionRecord`, `STATUSES` PTA status → XCPCIO status and CDP judgement ID)
 - `roster/` — Excel input: `read_gplt_roster`, `read_xcpcio_roster`, `RosterError`
 - `gplt/` — `cli.py` (entry points, own `_build_runtime()`), `adapter.py` (`GPLTAdapter`; `get_problems` adapts PTA problems to its `Problem` id/label/score), `models.py` (output schemas)
-- `xcpcio/` — `cli.py` (entry points, own `_build_runtime()`; `cdp` only writes files), `adapter.py` (`XCPCIOAdapter`; `get_problems` adapts PTA problems to its `Problem` id/ordinal/name/label/rgb and checks the `balloon_color` count), `cdp.py` (`build_event_feed`, judgement-type table), `languages.py` (PTA compiler → language), `models.py`
+- `xcpcio/` — `cli.py` (entry points, own `_build_runtime()`; `cdp` only writes files), `adapter.py` (`XCPCIOAdapter`; `get_problems` adapts PTA problems to its `Problem` id/ordinal/name/label/rgb and checks the `balloon_color` count; `get_languages` reads `problemSetConfig.compilers` from the problem set), `cdp.py` (`build_event_feed`, `JUDGEMENT_ID_BY_STATUS`), `models.py` (output schemas, `Submission.to_status` PTA status → XCPCIO status)
 
 **Error handling:**
 - One-shot commands (`generate`, `cdp`): no try/except — failures crash with a natural traceback
@@ -70,7 +69,7 @@ xcpcio/cli.py ─► xcpcio/adapter.py ─┴─► pta/feed.py ─► pta/clien
 
 **Submission sync:**
 - `SubmissionFeed.poll()` reads the full list on the first call, then only submissions newer than the newest one seen (`after` cursor), then re-reads up to `pta.refresh_batch` submissions PTA had not finished judging (`/api/submissions/<id>`), the longest-unread first. A re-read that fails with `PTAClientError` ends that cycle's re-reads and goes to the back of the queue; the cycle still writes its files
-- Not finished: `WAITING`, `PENDING`, `JUDGING`, `COMPILING`, `RUNNING`. A status `judging.py` does not know counts as finished and is logged once as a warning
+- Not finished: `WAITING`, `PENDING`, `JUDGING`, `COMPILING`, `RUNNING`. A status `STATUSES` does not list counts as finished and is logged once as a warning
 - Every `full_resync_interval` seconds the full list replaces the state, which corrects rejudged submissions; a failed resync keeps the old state. State is in memory only, so a restart reads everything again
 - PTA lists newest first, serves at most 200 per page (more is silently cut to 100) and needs `Accept: application/json` (it answers protobuf otherwise); `before`/`after` take any submission id
 - Preview submissions (`previewSubmission`) are not contest entries and never leave the client; their ids still move the cursor
@@ -85,7 +84,7 @@ xcpcio/cli.py ─► xcpcio/adapter.py ─┴─► pta/feed.py ─► pta/clien
 - XCPCIO `config.json` is the `xcpcio` section's own keys (`contest_name`, `start_time` and `end_time` in milliseconds, `penalty`, `frozen_time`, `group`), `problems` from PTA's problem set (`id` is the pool index - 1 as a string, `label` is A, B, … in problem pool order, `balloon_color.background_color` is the configured color, the problem count matched against `balloon_color`), then `xcpcio.extend` as written, with `options.submission_timestamp_unit: millisecond` added. `group` must name `official` and `unofficial`
 - XCPCIO `run.json` lists submissions as `{id, team_id, problem_id, timestamp, status, language}` with `problem_id` the pool index - 1 as a string. Submissions after freeze time are marked "FROZEN" in `output_dir`; `<output_dir>/<unfrozen_prefix>` gets the same files without them
 - Team group classification is driven by `xcpcio.official_schools` in config; every school it lists needs a team in the roster
-- PTA language/status codes are mapped to XCPCIO equivalents (e.g., `GXX` → `CPP`, `PARTIAL_ACCEPTED` → `WRONG_ANSWER`); in the CDP, submissions not judged yet get a `submissions` event but no `judgements` event
+- PTA status codes are mapped to XCPCIO equivalents (e.g., `PARTIAL_ACCEPTED` → `WRONG_ANSWER`); a submission's language is its PTA compiler code as is, and the languages the CDP declares come from `problemSetConfig.compilers` of the problem set; in the CDP, submissions not judged yet get a `submissions` event but no `judgements` event
 - CDP problems: `id` is the problem pool index - 1 as a string, `label` is A, B, … in `problemPoolIndex` order (PTA's own label is not read), `rgb` is the problem's `balloon_color` from config
 - Roster columns are read by position (header text is not checked); a row missing a required cell, or repeating a GPLT 学号 or an XCPCIO 账号, fails the read, listing every bad row
 - A team's XCPCIO `location` is `<room>-<seat>` only when both cells are filled; otherwise the field is omitted

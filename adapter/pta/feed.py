@@ -1,11 +1,28 @@
 import time
 from collections.abc import Callable
+from functools import cache
 
 from loguru import logger
 
-from adapter.judging import is_terminal
 from adapter.pta.client import PTAClient, PTAClientError
-from adapter.pta.models import SubmissionRecord
+from adapter.pta.models import STATUSES, SubmissionRecord
+
+# PTA statuses of a submission that has no result yet.
+NON_TERMINAL = frozenset({"WAITING", "PENDING", "JUDGING", "COMPILING", "RUNNING"})
+
+
+def is_terminal(pta_status: str) -> bool:
+    """Whether PTA is done judging. A status this module does not know counts as done, so it is never re-polled."""
+    if pta_status in NON_TERMINAL:
+        return False
+    if pta_status not in STATUSES:
+        _warn_unknown(pta_status)
+    return True
+
+
+@cache
+def _warn_unknown(pta_status: str) -> None:
+    logger.warning("unknown PTA submission status {}, treating it as final", pta_status)
 
 
 class SubmissionFeed:

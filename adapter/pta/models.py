@@ -1,24 +1,39 @@
 from dataclasses import dataclass
+from typing import NamedTuple
 
 import pendulum
 from pydantic import BaseModel, ConfigDict
 
 from adapter.utils import format_ms_to_time
 
-# PTA's web UI labels a problem without a custom label as `<type ordinal>-<problem pool index>`, e.g. "7-1".
-PROBLEM_TYPE_ORDINALS = {
-    "TRUE_OR_FALSE": 1,
-    "MULTIPLE_CHOICE": 2,
-    "MULTIPLE_CHOICE_MORE_THAN_ONE_ANSWER": 3,
-    "FILL_IN_THE_BLANK": 4,
-    "FILL_IN_THE_BLANK_FOR_PROGRAMMING": 5,
-    "CODE_COMPLETION": 6,
-    "PROGRAMMING": 7,
-    "SUBJECTIVE": 8,
-    "MULTIPLE_FILE": 9,
-    "SQL_PROGRAMMING": 10,
-    "SCRATCH": 13,
-    "CHOICE_BLANK": 14,
+UNKNOWN = "UNKNOWN"
+
+
+class Status(NamedTuple):
+    xcpcio_status: str
+    judgement_id: str | None
+
+
+# PTA submission status → XCPCIO status and CDP judgement ID; None while the submission is not judged yet.
+STATUSES = {
+    "WAITING": Status("WAITING", None),
+    "PENDING": Status("PENDING", None),
+    "JUDGING": Status("JUDGING", None),
+    "COMPILING": Status("COMPILING", None),
+    "RUNNING": Status("RUNNING", None),
+    "ACCEPTED": Status("ACCEPTED", "AC"),
+    "WRONG_ANSWER": Status("WRONG_ANSWER", "WA"),
+    "PARTIAL_ACCEPTED": Status("WRONG_ANSWER", "WA"),
+    "MULTIPLE_ERROR": Status("WRONG_ANSWER", "WA"),
+    "COMPILE_ERROR": Status("COMPILATION_ERROR", "CE"),
+    "RUNTIME_ERROR": Status("RUNTIME_ERROR", "RTE"),
+    "SEGMENTATION_FAULT": Status("RUNTIME_ERROR", "RTE"),
+    "NON_ZERO_EXIT_CODE": Status("RUNTIME_ERROR", "RTE"),
+    "FLOAT_POINT_EXCEPTION": Status("RUNTIME_ERROR", "RTE"),
+    "TIME_LIMIT_EXCEEDED": Status("TIME_LIMIT_EXCEEDED", "TLE"),
+    "MEMORY_LIMIT_EXCEEDED": Status("MEMORY_LIMIT_EXCEEDED", "MLE"),
+    "OUTPUT_LIMIT_EXCEEDED": Status("OUTPUT_LIMIT_EXCEEDED", "OLE"),
+    "PRESENTATION_ERROR": Status("PRESENTATION_ERROR", "PE"),
 }
 
 
@@ -47,7 +62,8 @@ class Problem(BaseModel):
 
     @property
     def display_label(self) -> str:
-        return self.label or f"{PROBLEM_TYPE_ORDINALS[self.type]}-{self.problemPoolIndex}"
+        # PTA's web UI labels an unlabeled programming problem as `7-<problem pool index>`.
+        return self.label or f"7-{self.problemPoolIndex}"
 
 
 class ProblemTypes(BaseModel):
@@ -56,11 +72,18 @@ class ProblemTypes(BaseModel):
     labels: list[Problem]
 
 
+class ProblemSetConfig(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    compilers: list[str]
+
+
 class ProblemSetDetail(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     id: str
     name: str
+    problemSetConfig: ProblemSetConfig
     startAt: str
     endAt: str
 

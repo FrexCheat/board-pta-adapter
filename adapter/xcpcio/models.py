@@ -2,6 +2,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from adapter.pta.models import STATUSES, UNKNOWN
+
 
 class Image(BaseModel):
     url: str | None = None
@@ -44,3 +46,8 @@ class Submission(BaseModel):
     timestamp: int
     status: str
     language: str
+
+    @staticmethod
+    def to_status(pta_status: str) -> str:
+        spec = STATUSES.get(pta_status)
+        return UNKNOWN if spec is None else spec.xcpcio_status

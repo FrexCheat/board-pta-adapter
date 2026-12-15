@@ -1,30 +1,12 @@
 from adapter.config import Config
+from adapter.pta.models import STATUSES
 from adapter.utils import calc_ms_time_diff, format_ms_to_time
-from adapter.xcpcio.languages import LANGUAGE_IDS
 from adapter.xcpcio.models import Organization, Problem, Submission, Team
 
 Event = dict
 
-# XCPCIO status → CDP judgement type; None while the submission is not judged yet.
-JUDGEMENT_ID_BY_STATUS = {
-    "WAITING": None,
-    "PENDING": None,
-    "JUDGING": None,
-    "COMPILING": None,
-    "RUNNING": None,
-    "ACCEPTED": "AC",
-    "WRONG_ANSWER": "WA",
-    "COMPILATION_ERROR": "CE",
-    "RUNTIME_ERROR": "RTE",
-    "TIME_LIMIT_EXCEEDED": "TLE",
-    "MEMORY_LIMIT_EXCEEDED": "MLE",
-    "OUTPUT_LIMIT_EXCEEDED": "OLE",
-    "PRESENTATION_ERROR": "PE",
-}
-# The judgement types the CDP declares, in declaration order.
-JUDGEMENT_TYPES = {
-    judgement_id: status for status, judgement_id in JUDGEMENT_ID_BY_STATUS.items() if judgement_id is not None
-}
+# XCPCIO status → CDP judgement ID; None while the submission is not judged yet.
+JUDGEMENT_ID_BY_STATUS = {spec.xcpcio_status: spec.judgement_id for spec in STATUSES.values()}
 
 
 def build_event_feed(
@@ -32,6 +14,7 @@ def build_event_feed(
     problems: list[Problem],
     organizations: list[Organization],
     teams: list[Team],
+    languages: list[str],
     submissions: list[Submission],
 ) -> list[Event]:
     """The ordered CDP event feed. Raises ValueError for a submission whose status or language the CDP lacks."""
@@ -71,7 +54,9 @@ def build_event_feed(
         contest_id,
     )
 
-    for judgement_id, name in JUDGEMENT_TYPES.items():
+    for name, judgement_id in JUDGEMENT_ID_BY_STATUS.items():
+        if judgement_id is None:
+            continue
         emit(
             "judgement-types",
             {
@@ -83,7 +68,7 @@ def build_event_feed(
             judgement_id,
         )
 
-    for language_id in LANGUAGE_IDS:
+    for language_id in languages:
         emit("languages", {"id": language_id, "name": language_id, "entry_point_required": False}, language_id)
 
     for problem in problems:
@@ -124,7 +109,7 @@ def build_event_feed(
         )
 
     for submission in submissions:
-        if submission.language not in LANGUAGE_IDS:
+        if submission.language not in languages:
             raise ValueError(f"Unknown language {submission.language} for submission {submission.id}!")
         if submission.status not in JUDGEMENT_ID_BY_STATUS:
             raise ValueError(f"Unknown status {submission.status} for submission {submission.id}!")

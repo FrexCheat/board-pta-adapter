@@ -49,5 +49,5 @@ def synchronize() -> None:
             logger.exception("unexpected error during sync, crashing.")
             raise
 
-        logger.info("sleep for {} seconds before next synchronization...", config.sync_interval)
-        time.sleep(config.sync_interval)
+        logger.info("sleep for {} seconds before next synchronization...", config.pta.sync_interval)
+        time.sleep(config.pta.sync_interval)

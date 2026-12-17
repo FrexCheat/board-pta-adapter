@@ -90,9 +90,9 @@ def test_gplt_times_follow_the_same_rules_as_the_xcpcio_ones():
 
 
 def test_pta_pacing_and_resync_default_when_not_written():
-    config = _load({"pta.request_interval": DELETE, "pta.refresh_batch": DELETE, "full_resync_interval": DELETE})
+    config = _load({"pta.request_interval": DELETE, "pta.refresh_batch": DELETE, "pta.full_resync_interval": DELETE})
 
-    assert (config.pta.request_interval, config.pta.refresh_batch, config.full_resync_interval) == (0.5, 30, 600)
+    assert (config.pta.request_interval, config.pta.refresh_batch, config.pta.full_resync_interval) == (0.5, 30, 600)
 
 
 @pytest.mark.parametrize("section", ["gplt", "xcpcio"])
@@ -116,9 +116,8 @@ def test_a_board_section_is_only_needed_by_its_own_commands(section):
         ({"xcpcio.frozen_time": 5 * 3600 + 1}, r"frozen_time 18001s is longer than the contest \(18000s\)"),
         ({"xcpcio.penalty": -60}, "greater than or equal to 0"),
         ({"xcpcio.penalty": 90}, "90 seconds is not a whole number of minutes"),
-        ({"sync_interval": 0}, "greater than 0"),
-        ({"gplt.standard_2": -1}, "greater than or equal to 0"),
-        ({"pta.refresh_batch": 0, "full_resync_interval": 0}, "never updates a submission"),
+        ({"pta.sync_interval": 0}, "greater than 0"),
+        ({"pta.refresh_batch": 0, "pta.full_resync_interval": 0}, "never updates a submission"),
         ({"xcpcio.balloon_color": ["red"] * 12}, "should match pattern"),
         ({"xcpcio.balloon_color": COLORS * 9}, "26 at most"),
         ({"xcpcio.balloon_color": []}, "at least 1 item"),
@@ -149,7 +148,7 @@ def test_values_the_adapter_cannot_honour_fail_the_load(edits, message):
         {"xcpcio.frozen_time": 5 * 3600},  # frozen from the start
         {"xcpcio.frozen_time": 0, "xcpcio.penalty": 0},
         {"pta.refresh_batch": 0},  # the full resync still updates unjudged submissions
-        {"sync_interval": 1},
+        {"pta.sync_interval": 1},
         {"xcpcio.unfrozen_prefix": "unfrozen"},
         {"xcpcio.balloon_color": COLORS * 8 + COLORS[:2]},  # 26 problems, the most A to Z labels there are
     ],

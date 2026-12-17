@@ -19,7 +19,7 @@ class GPLTAdapter:
         self.feed = SubmissionFeed(
             self.pta_client,
             refresh_batch=config.pta.refresh_batch,
-            full_resync_interval=config.full_resync_interval,
+            full_resync_interval=config.pta.full_resync_interval,
         )
 
     @cached_property
@@ -45,8 +45,6 @@ class GPLTAdapter:
             title=problem_set.problemSet.name,
             start_time=self.settings.start_ms,
             end_time=self.settings.end_ms,
-            standard_1=self.settings.standard_1,
-            standard_2=self.settings.standard_2,
             problems=list(self.get_problems().values()),
         )
 

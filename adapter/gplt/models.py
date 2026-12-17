@@ -11,8 +11,6 @@ class Contest(BaseModel):
     title: str
     start_time: int  # epoch milliseconds
     end_time: int  # epoch milliseconds
-    standard_1: int
-    standard_2: int
     problems: list[Problem]
 
 

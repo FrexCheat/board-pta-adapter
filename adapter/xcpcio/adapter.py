@@ -22,7 +22,7 @@ class XCPCIOAdapter:
         self.feed = SubmissionFeed(
             self.pta_client,
             refresh_batch=config.pta.refresh_batch,
-            full_resync_interval=config.full_resync_interval,
+            full_resync_interval=config.pta.full_resync_interval,
         )
 
     @staticmethod

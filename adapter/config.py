@@ -39,6 +39,16 @@ class PTAConfig(Section):
     problem_set_id: str
     request_interval: float = Field(default=0.5, ge=0)  # seconds between two PTA requests
     refresh_batch: int = Field(default=30, ge=0)  # unjudged submissions re-read per sync cycle
+    sync_interval: int = Field(gt=0)  # seconds between two sync cycles
+    full_resync_interval: int = Field(default=600, ge=0)  # seconds; 0 never re-reads submissions already seen
+
+    @model_validator(mode="after")
+    def _unjudged_submissions_are_read_again(self):
+        if self.refresh_batch == 0 and self.full_resync_interval == 0:
+            raise ValueError(
+                "pta.refresh_batch 0 with full_resync_interval 0 never updates a submission PTA had not judged yet"
+            )
+        return self
 
 
 class ContestClock(Section):
@@ -81,8 +91,6 @@ class GPLTConfig(ContestClock):
     sheet_name: str
     start_time: datetime
     end_time: datetime
-    standard_1: int = Field(ge=0)
-    standard_2: int = Field(ge=0)
 
 
 HexColor = Annotated[str, StringConstraints(pattern=r"^#[0-9A-Fa-f]{6}$")]
@@ -190,19 +198,9 @@ class XCPCIOConfig(ContestClock):
 
 
 class Config(Section):
-    sync_interval: int = Field(gt=0)  # seconds between two sync cycles
-    full_resync_interval: int = Field(default=600, ge=0)  # seconds; 0 never re-reads submissions already seen
     pta: PTAConfig
     gplt: GPLTConfig | None = None
     xcpcio: XCPCIOConfig | None = None
-
-    @model_validator(mode="after")
-    def _unjudged_submissions_are_read_again(self):
-        if self.pta.refresh_batch == 0 and self.full_resync_interval == 0:
-            raise ValueError(
-                "pta.refresh_batch 0 with full_resync_interval 0 never updates a submission PTA had not judged yet"
-            )
-        return self
 
     def require_gplt(self) -> GPLTConfig:
         if self.gplt is None:

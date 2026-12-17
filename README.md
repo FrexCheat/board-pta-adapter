@@ -7,7 +7,7 @@ Transform PTA (pintia.cn) competition data into formats for GPLT and XCPCIO lead
 Copy `config.template.yaml` to `config.yaml` and fill in the sections needed by your commands. The whole file is validated on load, so unknown keys and invalid values fail before any output is written.
 
 - `pta` (required): `pta_session`, `problem_set_id`, `request_interval`, `refresh_batch`, `sync_interval`, `full_resync_interval`.
-- `gplt`: `output_dir`, `excel_path`, `sheet_name`, `start_time`, `end_time`.
+- `gplt`: `output_dir`, `excel_path`, `sheet_name`, `contest_name`, `start_time`, `end_time`.
 - `xcpcio`: `output_dir`, `excel_path`, `sheet_name`, `contest_path`, `unfrozen_prefix`, `official_schools`, `contest_name`, `start_time`, `end_time`, `penalty`, `frozen_time`, `balloon_color`, `group`, and `extend` (passed through to the board's `config.json`).
 
 `start_time`/`end_time` are written as `YYYY-MM-DD HH:mm:ss` (Asia/Shanghai unless an offset is given). `balloon_color` has one `#rrggbb` colour per problem in problem pool order, and `xcpcio.group` must name `official` and `unofficial`.

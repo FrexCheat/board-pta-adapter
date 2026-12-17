@@ -129,6 +129,7 @@ def test_a_board_section_is_only_needed_by_its_own_commands(section):
         ({"xcpcio.unfrozen_path": "unfrozen"}, "Extra inputs are not permitted"),
         ({"xcpcio.problem_id": ["A"]}, "Extra inputs are not permitted"),
         ({"xcpcio.official_schools": DELETE}, "Field required"),
+        ({"gplt.contest_name": DELETE}, "Field required"),
         *[
             ({"xcpcio.unfrozen_prefix": prefix}, "one directory inside output_dir, not a path")
             for prefix in ["", ".", "..", "boards/unfrozen", "../unfrozen", "/srv/unfrozen", "boards\\unfrozen"]

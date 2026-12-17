@@ -40,9 +40,8 @@ class GPLTAdapter:
         }
 
     def get_contest(self) -> Contest:
-        problem_set = self.pta_client.fetch_problem_set()
         return Contest(
-            title=problem_set.problemSet.name,
+            title=self.settings.contest_name,
             start_time=self.settings.start_ms,
             end_time=self.settings.end_ms,
             problems=list(self.get_problems().values()),

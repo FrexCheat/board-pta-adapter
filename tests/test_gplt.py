@@ -9,12 +9,11 @@ LIST = {"limit": 200, "filter": "{}"}
 
 
 def test_contest_labels_unlabeled_problems_like_pta(config, pta):
-    pta.route("", "gplt/problem_set.json")
     pta.route("/problem-types", "gplt/problem_types.json")
 
     contest = GPLTAdapter(config).get_contest()
 
-    assert contest.title == "新生程序设计班级天梯赛——热身赛"
+    assert contest.title == config.gplt.contest_name
     assert [problem.model_dump() for problem in contest.problems] == [
         {"id": "0", "label": "L1-1", "score": 5},
         {"id": "1", "label": "7-2", "score": 25},
@@ -38,7 +37,6 @@ def test_contest_problems_follow_the_problem_pool_order(config, pta):
 
 
 def test_contest_times_are_millisecond_timestamps(config, pta):
-    pta.route("", "gplt/problem_set.json")
     pta.route("/problem-types", "gplt/problem_types.json")
 
     contest = GPLTAdapter(config).get_contest()

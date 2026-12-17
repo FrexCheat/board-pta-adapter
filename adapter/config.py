@@ -89,6 +89,7 @@ class GPLTConfig(ContestClock):
     output_dir: str
     excel_path: str
     sheet_name: str
+    contest_name: str
     start_time: datetime
     end_time: datetime
 
